@@ -35,6 +35,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.act.connect(_on_act)
 	table.hover_changed.connect(_on_hover)
+	hud.overlay_changed.connect(_on_overlay_changed)
 	m = Match.new(-1, true)
 	m.new_game("normal")
 	_sync_all(false)
@@ -247,6 +248,44 @@ func _battletest() -> void:
 	get_tree().quit()
 
 ## Автотест: карты магазина не съезжают при быстром наведении; правая кнопка с движением вращает арену, щелчок — жертва.
+## Регрессия: увеличенная карта не должна перекрывать окно наград (баг 2.4.0).
+func _zoomtest() -> void:
+	hud.show_overlay(null)
+	await get_tree().create_timer(1.0).timeout
+	if m.p.board[0] == null:
+		m.p.board[0] = Rules.new_unit("sellsword"); _sync_all(false)
+		await get_tree().process_frame
+	var c: Card3D = cards["p:%d" % m.p.board[0].uid]
+	var ok := true
+	# 1) наведение → через 0.45 с карта увеличена
+	table.hovered = c; _on_hover(c)
+	await get_tree().create_timer(0.7).timeout
+	print("zoom shown on hover: ", hud.zoom_box.visible); ok = ok and hud.zoom_box.visible
+	print("zoom below overlay: ", hud.zoom_box.get_index() < hud.overlay.get_index()); ok = ok and hud.zoom_box.get_index() < hud.overlay.get_index()
+	# 2) открылось окно (итог/награда) — увеличенная карта исчезла
+	hud.show_overlay(_ink("Выберите награду", 24), false)
+	await get_tree().process_frame
+	print("zoom hidden by overlay: ", not hud.zoom_box.visible); ok = ok and not hud.zoom_box.visible
+	hud.show_overlay(null)
+	# 3) окно открылось, пока ждали задержку наведения
+	table.hovered = c; _on_hover(c)
+	await get_tree().create_timer(0.2).timeout
+	hud.show_overlay(_ink("Выберите награду", 24), false)
+	table.hovered = c
+	await get_tree().create_timer(0.6).timeout
+	print("zoom stays hidden after delayed timer: ", not hud.zoom_box.visible); ok = ok and not hud.zoom_box.visible
+	hud.show_overlay(null)
+	# 4) карта исчезла под увеличением — увеличение прячется
+	table.hovered = c; _on_hover(c)
+	await get_tree().create_timer(0.7).timeout
+	c.visible = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("zoom hidden when card gone: ", not hud.zoom_box.visible); ok = ok and not hud.zoom_box.visible
+	c.visible = true
+	print("ZOOMTEST ", "OK" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
+
 func _uitest() -> void:
 	hud.show_overlay(null)
 	await get_tree().create_timer(1.0).timeout
@@ -330,6 +369,7 @@ func _dev_args() -> void:
 		elif a == "--menu": menu = true
 		elif a == "--dragtest": _dragtest()
 		elif a == "--uitest": _uitest()
+		elif a == "--zoomtest": _zoomtest()
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)
@@ -762,11 +802,26 @@ func _on_hover(c: Card3D) -> void:
 	var u: Dictionary = c.get_meta("u")
 	var my := _hover_id
 	get_tree().create_timer(0.45).timeout.connect(func():
-		if my == _hover_id and drag.is_empty() and is_instance_valid(c) and table.hovered == c 				and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		if my == _hover_id and drag.is_empty() and is_instance_valid(c) and table.hovered == c and not hud.overlay.visible 				and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			hud.show_zoom_hero(u, table.screen_pos(c.global_position)))
 	var d: Dictionary = Data.HEROES[u.id]
 	hud.show_info(CardFaces.face(u.id, int(u.star), u.get("items", []), u.get("fed")),
 		"%s %s · %s%s" % [d.n, "★".repeat(int(u.star)), Rules.rank_label(int(d.r)), Data.SUITS[d.s].sym], _hero_text(u.id, int(u.star), u.get("fed")))
+
+## Окно открылось/закрылось: увеличенная карта не должна висеть поверх наград,
+## а наведение начинается заново (иначе та же карта под курсором не покажется).
+func _on_overlay_changed(_shown: bool) -> void:
+	_hover_id += 1
+	hud.hide_zoom()
+	table.hovered = null
+
+## Увеличенная карта прячется, если карта под ней исчезла (продана, слита, погибла).
+func _process(_dt: float) -> void:
+	if hud.zoom_box and hud.zoom_box.visible:
+		var c := table.hovered
+		if c == null or not is_instance_valid(c) or not c.is_visible_in_tree() or not c.has_meta("u") or hud.overlay.visible:
+			_hover_id += 1
+			hud.hide_zoom()
 
 # =================== рука магии ===================
 func _on_hand(i: int) -> void:

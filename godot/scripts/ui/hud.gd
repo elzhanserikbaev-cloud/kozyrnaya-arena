@@ -57,6 +57,7 @@ var hand_buttons: Array = []
 var hint: PanelContainer
 var hint_lbl: Label
 var toasts: VBoxContainer
+signal overlay_changed(shown: bool)
 var overlay: Control
 var overlay_panel: PanelContainer
 var banner: Label
@@ -731,6 +732,8 @@ func _build_zoom() -> void:
 	zoom_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_box.visible = false
 	root.add_child(zoom_box)
+	# под оверлеем (окна итогов/наград/меню), а не поверх них
+	root.move_child(zoom_box, overlay.get_index())
 	zoom = _card_button("zoom", 0, 300)
 	zoom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for l in zoom.get_children():
@@ -741,6 +744,8 @@ func _build_zoom() -> void:
 
 ## Увеличенная карта героя рядом с курсором/картой (всё читается).
 func show_zoom_hero(u: Dictionary, near: Vector2) -> void:
+	if overlay.visible:
+		return
 	if zoom == null:
 		_build_zoom()
 	var d: Dictionary = Data.HEROES[u.id]
@@ -901,12 +906,14 @@ func show_banner(text: String, col := Color("f3cf73")) -> void:
 
 ## Оверлей с произвольным содержимым (Control). null — скрыть.
 func show_overlay(content: Control, dim := true) -> void:
+	hide_zoom()
 	for c in overlay_panel.get_children():
 		c.queue_free()
 	overlay.visible = content != null
 	(overlay.get_child(0) as ColorRect).visible = dim
 	if content:
 		overlay_panel.add_child(content)
+	overlay_changed.emit(overlay.visible)
 
 func feeding(on: bool) -> void:
 	for n in [top, side, bottom, hand_box]:

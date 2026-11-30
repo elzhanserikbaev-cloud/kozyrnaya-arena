@@ -142,6 +142,13 @@ func _process(_dt: float) -> void:
 	if step < 0 or step >= STEPS.size():
 		return
 	var s: Dictionary = STEPS[step]
+	# поверх окон (итоги боя, награды, правила) подсказку не показываем
+	var ov: bool = game.hud.overlay.visible
+	coach.visible = not ov
+	if ov:
+		frame.visible = false
+		return
+	frame.visible = _target_rect().size != Vector2.ZERO
 	if frame.visible:
 		var r := _target_rect()
 		if r.size != Vector2.ZERO:
