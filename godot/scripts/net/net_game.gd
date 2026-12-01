@@ -41,7 +41,7 @@ var _quick_left := -1               # у всех: сколько секунд �
 var _quick_lbl: Label = null
 var h_round := 1                    # номер раунда у ведущего (для боёв и урона)
 var _rm: Match = null               # помощник ведущего: офферы наград ботам (только _gen_offers/_apply_offer)
-var _plan: Array = []               # ведущий: пары раунда _plan_round [[home, away, ghost_src | -1]] — ставятся заранее,
+var _plan: Array = []               # ведущий: пары раунда _plan_round [[home, away, призрак?]] (id ботов < 0, поэтому флаг, а не -1) — ставятся заранее,
 var _plan_round := 0                #   чтобы в магазине каждый видел, с кем будет следующий бой
 
 func setup(g: Node) -> void:
@@ -722,7 +722,7 @@ func _start_round_battles() -> void:
 	for pr in _plan:
 		for k in 2:
 			if not H.has(pr[k]) or not H[pr[k]].alive: ok = false
-		planned += 1 if int(pr[2]) >= 0 else 2
+		planned += 1 if bool(pr[2]) else 2
 	if not ok or planned != alive.size():
 		_plan_pairs(h_round)
 	var pairs: Array = _plan
@@ -730,7 +730,7 @@ func _start_round_battles() -> void:
 	for pr in pairs:
 		var hp_: Dictionary = H[pr[0]]
 		var ap: Dictionary = H[pr[1]]
-		var ghost: bool = int(pr[2]) >= 0
+		var ghost: bool = bool(pr[2])
 		var ai_home: bool = hp_.bot
 		var ai_away: bool = ap.bot or ghost
 		var b := Battle.new(hp_.snap.board, ap.snap.board,
@@ -771,13 +771,13 @@ func _plan_pairs(rn: int) -> void:
 		var t = alive[i]; alive[i] = alive[j]; alive[j] = t
 	var i := 0
 	while i + 1 < alive.size():
-		_plan.append([alive[i], alive[i + 1], -1])
+		_plan.append([alive[i], alive[i + 1], false])
 		i += 2
 	if i < alive.size() and alive.size() > 1:
 		var ghost_src = alive[_rng.next_int(alive.size() - 1)]
-		_plan.append([alive[i], ghost_src, ghost_src])
+		_plan.append([alive[i], ghost_src, true])
 	for pr in _plan:
-		var ghost: bool = int(pr[2]) >= 0
+		var ghost: bool = bool(pr[2])
 		for k in 2:
 			if k == 1 and ghost:
 				continue
