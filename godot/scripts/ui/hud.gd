@@ -68,6 +68,9 @@ var boss_lag: ColorRect
 var boss_hp_lbl: Label
 var _boss_w := 330.0
 var step_lbl: Label
+var table_box: PanelContainer      # сетевая игра: «Стол» — ОЗ всех игроков и следующий соперник (слева)
+var table_list: VBoxContainer
+var table_next: Label
 var right_col: VBoxContainer       # правый верхний угол: полоса Стража, «Ход N», подсказка — не закрывают карты соперника
 const RIGHT_W := 370
 
@@ -83,6 +86,7 @@ func _ready() -> void:
 	_build_side()
 	_build_bottom()
 	_build_hand()
+	_build_table()
 	_build_misc()
 
 # ---------- построение ----------
@@ -538,6 +542,67 @@ func _build_misc() -> void:
 	overlay_panel.theme_type_variation = "ParchmentPanel"
 	cc.add_child(overlay_panel)
 	root.add_child(overlay)
+
+## Табло «Стол» слева под рукой магии: у кого сколько ОЗ и с кем следующий бой.
+func _build_table() -> void:
+	table_box = PanelContainer.new()
+	table_box.theme_type_variation = "ChipPanel"
+	table_box.position = Vector2(10, TOP_H + 222)
+	table_box.custom_minimum_size.x = 214
+	table_box.visible = false
+	table_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	table_box.tooltip_text = "Все игроки за столом и их очки здоровья. ⚔ — ваш соперник в следующем бою."
+	root.add_child(table_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	table_box.add_child(v)
+	table_next = _label("", "TitleLabel", 15)
+	table_next.add_theme_color_override("font_color", UiTheme.GOLD)
+	table_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	table_next.custom_minimum_size.x = 196
+	v.add_child(table_next)
+	table_list = VBoxContainer.new()
+	table_list.add_theme_constant_override("separation", 2)
+	v.add_child(table_list)
+
+## rows: [{name, hp, alive, place, me, next}] (пусто — табло скрыто).
+func set_table(rows: Array, next_text: String) -> void:
+	table_box.visible = not rows.is_empty()
+	if rows.is_empty():
+		return
+	table_next.text = next_text
+	table_next.visible = next_text != ""
+	for c in table_list.get_children():
+		c.queue_free()
+	for r in rows:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		var mark := _label("⚔" if r.next else "", "", 15)
+		mark.custom_minimum_size.x = 16
+		mark.add_theme_color_override("font_color", Color("e06a5a"))
+		var nm := _label(("Вы" if r.me else String(r.name)), "", 15)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.custom_minimum_size.x = 100
+		var val := _label(str(r.hp) if r.alive else "%d-е" % int(r.place), "TitleLabel", 15)
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val.custom_minimum_size.x = 44
+		if r.me:
+			nm.add_theme_color_override("font_color", UiTheme.GOLD)
+		elif r.next:
+			nm.add_theme_color_override("font_color", Color("f0a090"))
+		if not r.alive:
+			h.modulate = Color(1, 1, 1, 0.45)
+		var ic := TextureRect.new()
+		ic.texture = UiTheme.icon("heart")
+		ic.custom_minimum_size = Vector2(14, 14)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.visible = r.alive
+		h.add_child(mark); h.add_child(nm); h.add_child(ic); h.add_child(val)
+		table_list.add_child(h)
 
 # ---------- обновление ----------
 func set_hp(me: int, foe: int, foe_name := "Соперник") -> void:

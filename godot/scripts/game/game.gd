@@ -82,6 +82,10 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 		net_game._join_lan(ip, 8777)
 	var rng := Rng.new(777 if role == "host" else 999)
 	var last_round := -1
+	var expect_opp := ""
+	var nshot := ""
+	for a in args:
+		if a.begins_with("--nshot="): nshot = a.substr(8)
 	var last_state := ""
 	while true:
 		await get_tree().create_timer(0.3).timeout
@@ -94,6 +98,12 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			last_round = m.round_n
 			Ai.take_turn(m.p, m.round_n, "normal", rng)
 			_sync_all(false)
+			expect_opp = String(net_game.upcoming().get("name", ""))
+			_log_line("NEXT round=%d table=%s | %s" % [m.round_n, net_game.next_text(), JSON.stringify(net_game.table_rows().map(func(r): return [r.name, r.hp, r.next]))])
+			if nshot != "" and m.round_n == 3:
+				await get_tree().create_timer(1.5).timeout
+				get_viewport().get_texture().get_image().save_png(nshot)
+				_log_line("NSHOT " + nshot)
 			net_game.ready_for_battle()
 		elif m.phase == "result" and hud.overlay.visible and not m.pending_reward.is_empty():
 			var ch := m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
@@ -102,6 +112,8 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			hud.show_overlay(null)
 			net_game.next_round()
 		elif m.phase == "result" and hud.overlay.visible:
+			if not (m.extras and m.is_monster_round()):
+				_log_line(("NEXT_OK %s" if expect_opp == net_game.opp_name() else "NEXT_MISMATCH ждали %s, был %s") % ([expect_opp] if expect_opp == net_game.opp_name() else [expect_opp, net_game.opp_name()]))
 			_log_line("round=%d hp=%d streak=%d opp=%s opp_hp=%d players=%s" % [m.round_n, m.p.hp, m.p.streak, net_game.opp_name(), net_game.opp_hp(), JSON.stringify(net_game.players.map(func(p): return [p.name, p.hp]))])
 			hud.show_overlay(null)
 			net_game.next_round()
@@ -599,6 +611,10 @@ func _refresh_hud() -> void:
 	if m.extras and m.is_monster_round() and net_game != null:
 		foe_hp = 0
 	hud.set_hp(int(p.hp), foe_hp, foe_name)
+	if net_game != null and net_game.view == "play" and not net_game.players.is_empty():
+		hud.set_table(net_game.table_rows(), net_game.next_text())
+	else:
+		hud.set_table([], "")
 	hud.lbl_round.text = "Раунд %d" % m.round_n
 	if m.extras:
 		var left: int = Data.MONSTER_EVERY - m.round_n % Data.MONSTER_EVERY

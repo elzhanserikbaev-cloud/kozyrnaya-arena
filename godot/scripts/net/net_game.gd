@@ -24,6 +24,7 @@ var players: Array = []             # [{id, name, hp, alive, place, bot, streak}
 var started := false
 var round_n := 1
 var opp := {}                       # {id, name, hp, streak} — соперник текущего/прошлого боя
+var next_info := {}                 # соперник следующего раунда {round, id, name, hp, streak, board, ghost | monster} — от ведущего
 var waiting := false                # снимок отправлен, ждём боя
 var rb: RemoteBattle = null
 var _pending_ack := -1
@@ -40,6 +41,8 @@ var _quick_left := -1               # у всех: сколько секунд �
 var _quick_lbl: Label = null
 var h_round := 1                    # номер раунда у ведущего (для боёв и урона)
 var _rm: Match = null               # помощник ведущего: офферы наград ботам (только _gen_offers/_apply_offer)
+var _plan: Array = []               # ведущий: пары раунда _plan_round [[home, away, ghost_src | -1]] — ставятся заранее,
+var _plan_round := 0                #   чтобы в магазине каждый видел, с кем будет следующий бой
 
 func setup(g: Node) -> void:
 	game = g
@@ -390,6 +393,7 @@ func _host_start() -> void:
 	h_round = 1
 	_to_all("start", [])
 	_broadcast_lobby()
+	_plan_pairs(h_round)
 
 func _update_quick_label() -> void:
 	if _quick_lbl == null or not is_instance_valid(_quick_lbl):
@@ -472,8 +476,59 @@ func _sync_rivals() -> void:
 	game.m.ai.streak = best_streak
 	game.m.ai.board = Rules.clean_board(opp.get("board", []))
 
+## Ведущий сообщил соперника раунда: в магазине он сразу виден (имя, ОЗ, его прошлое поле на столе).
+func _c_next_opp(info: Dictionary) -> void:
+	next_info = info
+	if view == "play" and int(info.get("round", 0)) == round_n and game.m.phase == "shop" and not waiting:
+		_take_next()
+		_sync_rivals()
+		game._sync_all()
+
+func _take_next() -> void:
+	if int(next_info.get("round", 0)) != round_n or bool(next_info.get("monster", false)):
+		return
+	opp = next_info.duplicate(true)
+	opp.erase("round")
+
 func _my_id() -> int:
 	return multiplayer.get_unique_id()
+
+## Соперник ближайшего боя {id, name} (id 0 — Страж); пусто — пока неизвестен.
+## В магазине и бою — текущий opp; на экране итогов — уже следующий (next_info).
+func upcoming() -> Dictionary:
+	var m: Match = game.m
+	if m.phase == "result" or m.phase == "over":
+		if int(next_info.get("round", 0)) != round_n + 1:
+			return {}
+		if bool(next_info.get("monster", false)):
+			return {"id": 0, "name": String(Match.monster_info(round_n + 1).name)}
+		return {"id": int(next_info.id), "name": String(next_info.name)}
+	if m.extras and m.is_monster_round():
+		return {"id": 0, "name": String(Match.monster_info(m.round_n).name)}
+	if opp.is_empty():
+		return {}
+	return {"id": int(opp.get("id", 0)), "name": String(opp.get("name", ""))}
+
+## Строки табло «Стол»: все игроки, живые по ОЗ, выбывшие по месту. next — соперник ближайшего боя.
+func table_rows() -> Array:
+	var me := _my_id()
+	var nid := int(upcoming().get("id", 0))
+	var rows: Array = []
+	for p in players:
+		rows.append({"name": String(p.name), "hp": int(p.hp), "alive": bool(p.alive), "place": int(p.place),
+			"me": int(p.id) == me, "next": nid != 0 and int(p.id) == nid})
+	rows.sort_custom(func(a, b):
+		if a.alive != b.alive: return a.alive
+		if not a.alive: return a.place < b.place
+		return a.hp > b.hp)
+	return rows
+
+## Подпись над табло: «Следующий бой: …» / «Бой: …».
+func next_text() -> String:
+	var u := upcoming()
+	if u.is_empty():
+		return ""
+	return ("Бой: " if game.m.phase in ["wait", "battle"] else "Следующий бой: ") + String(u.name)
 
 func opp_name() -> String:
 	return String(opp.get("name", "Соперники"))
@@ -584,6 +639,7 @@ func next_round() -> void:
 	round_n += 1
 	m.round_n = round_n
 	m.begin_round(false)
+	_take_next()
 	_sync_rivals()
 	game._sync_all()
 	if m.free_roll > 0:
@@ -660,18 +716,16 @@ func _start_round_battles() -> void:
 	if h_round % Data.MONSTER_EVERY == 0:
 		_start_monster_battles(alive)
 		return
-	# перемешиваем и ставим пары; нечётному достаётся «призрак» — копия поля случайного соперника
-	for i in range(alive.size() - 1, 0, -1):
-		var j := _rng.next_int(i + 1)
-		var t = alive[i]; alive[i] = alive[j]; alive[j] = t
-	var pairs: Array = []
-	var i := 0
-	while i + 1 < alive.size():
-		pairs.append([alive[i], alive[i + 1], -1])
-		i += 2
-	if i < alive.size():
-		var ghost_src = alive[_rng.next_int(alive.size() - 1)]
-		pairs.append([alive[i], ghost_src, ghost_src])
+	# пары поставлены заранее (_plan_pairs); если кого-то в них уже нет — ставим заново
+	var ok := _plan_round == h_round and not _plan.is_empty()
+	var planned := 0
+	for pr in _plan:
+		for k in 2:
+			if not H.has(pr[k]) or not H[pr[k]].alive: ok = false
+		planned += 1 if int(pr[2]) >= 0 else 2
+	if not ok or planned != alive.size():
+		_plan_pairs(h_round)
+	var pairs: Array = _plan
 	_battles.clear()
 	for pr in pairs:
 		var hp_: Dictionary = H[pr[0]]
@@ -698,6 +752,38 @@ func _start_round_battles() -> void:
 		_reset_acks(bt)
 		for id in bt.acks:
 			bt.acks[id] = true   # первый ход — сразу
+
+## Пары раунда rn: перемешиваем живых; нечётному достаётся «призрак» — копия поля случайного соперника.
+## Каждому человеку сразу уходит его соперник (имя, ОЗ, прошлое поле), чтобы он видел его ещё в магазине.
+func _plan_pairs(rn: int) -> void:
+	_plan = []
+	_plan_round = rn
+	var alive: Array = []
+	for id in H:
+		if H[id].alive:
+			alive.append(id)
+	if rn % Data.MONSTER_EVERY == 0:
+		for id in alive:
+			_to_peer(int(id), "next_opp", [{"round": rn, "monster": true}])
+		return
+	for i in range(alive.size() - 1, 0, -1):
+		var j := _rng.next_int(i + 1)
+		var t = alive[i]; alive[i] = alive[j]; alive[j] = t
+	var i := 0
+	while i + 1 < alive.size():
+		_plan.append([alive[i], alive[i + 1], -1])
+		i += 2
+	if i < alive.size() and alive.size() > 1:
+		var ghost_src = alive[_rng.next_int(alive.size() - 1)]
+		_plan.append([alive[i], ghost_src, ghost_src])
+	for pr in _plan:
+		var ghost: bool = int(pr[2]) >= 0
+		for k in 2:
+			if k == 1 and ghost:
+				continue
+			var o: Dictionary = H[pr[1 - k]]
+			_to_peer(int(pr[k]), "next_opp", [{"round": rn, "id": o.id, "name": o.name + (" (призрак)" if ghost else ""),
+				"hp": o.hp, "streak": o.streak, "board": Rules.clean_board(o.snap.get("board", [])), "allin": false}])
 
 ## Раунд Стража: каждый живой игрок (и бот) — против одного и того же отряда Стража. Ва-банка нет.
 func _start_monster_battles(alive: Array) -> void:
@@ -910,6 +996,7 @@ func _resolve_round() -> void:
 		started = false
 	else:
 		h_round += 1
+		_plan_pairs(h_round)
 	_resolving = false
 
 func _apply(me: Dictionary, them: Dictionary, outcome: String, dmg_me: int, dmg_them: int, my_all: bool, their_all: bool, results: Dictionary, _ghost: bool) -> void:
