@@ -36,7 +36,7 @@ signal quick_switch
 const LAN_PORT := 8777
 const DISCOVERY_PORT := 8778
 const MAX_CLIENTS := 7                       # 8 игроков в лобби
-const NET_PROTOCOL := 4                      # меняется при несовместимых изменениях сетевых сообщений
+const NET_PROTOCOL := 5                      # меняется при несовместимых изменениях сетевых сообщений
 const ROOM_PREFIX := "kozyr-godot-v1-"
 const CLIENT_PREFIX := "kozyr-godot-c-"
 const CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # без 0/O, 1/I
@@ -44,7 +44,7 @@ const CODE_LEN := 6
 ## Быстрая игра: QUICK_SLOTS «общих столов» с постоянными PeerJS-id. Кто занял стол — ведущий.
 ## Ищущий опрашивает все столы разом (заявка kozyr:"status"); пустой стол сервер отмечает EXPIRE.
 const QUICK_SLOTS := 12
-const QUICK_PREFIX := "kozyr-godot-q4-"      # цифра = NET_PROTOCOL: разные версии не смешиваются
+const QUICK_PREFIX := "kozyr-godot-q5-"      # цифра = NET_PROTOCOL: разные версии не смешиваются
 const QUICK_PROBE_MS := 8000                 # EXPIRE от облачного PeerJS приходит через ~5–6 с
 const QUICK_MERGE_MS := 7000                 # одинокий ведущий проверяет младшие столы
 const QUICK_TRIES := 3

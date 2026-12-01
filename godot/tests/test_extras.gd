@@ -584,7 +584,7 @@ func test_v25() -> void:
 	eq(D.BENCH_SIZE, 7, "скамья 7 мест")
 	eq((Rules.new_side()["bench"] as Array).size(), 7, "новая сторона — скамья 7")
 	eq(float(D.HANDS["flush"]["atk"]), 0.10, "флеш +10% АТК")
-	ok(Rules.magic_weight("joker") > 0.5, "Джокер выпадает чаще")
+	eq(Rules.magic_weight("joker"), 0.45, "Джокер — средний шанс")
 	eq(Rules.round_damage(2, 3), 6, "урон (2+3)×1,2 = 6")
 	# всё продано, золота нет — бой всё равно начинается и проигрывается
 	var m: Match = Match.new(4242, true)

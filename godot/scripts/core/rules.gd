@@ -385,7 +385,7 @@ static func roll_shop(level: int, side: Variant, rng: Rng) -> Array:
 		out.append(id)
 	return out
 
-## Вес выпадения магии. Джокер в 2.5.0 выпадает чаще (0,6), в классике — как в web v1.4 (0,35).
+## Вес выпадения магии. Джокер с 2.5.1 — средний шанс 0,45 (в 2.5.0 было 0,6), в классике — как в web v1.4 (0,35).
 static func magic_weight(k: String) -> float:
 	if classic and k == "joker":
 		return 0.35
