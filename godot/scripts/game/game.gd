@@ -247,6 +247,49 @@ func _battletest() -> void:
 			get_viewport().get_texture().get_image().save_png(arg.substr(7))
 	get_tree().quit()
 
+## Автотест 2.5.0: стихии в центре арены горят по союзам отряда игрока; скамья 7 мест.
+func _elemtest() -> void:
+	hud.show_overlay(null)
+	await get_tree().create_timer(0.8).timeout
+	m.p.level = 5
+	m.p.board = [Rules.new_unit("vampire"), Rules.new_unit("leech"), Rules.new_unit("nun"), Rules.new_unit("spider"), Rules.new_unit("bogwitch")]
+	var bench: Array = []
+	for id in ["cutpurse", "sellsword", "cardsharp", "gravedigger", "crossbow", "duelist", "halberdier"]:
+		bench.append(Rules.new_unit(id))
+	m.p.bench = bench
+	_sync_all(false)
+	_refresh_hud()
+	await get_tree().create_timer(1.5).timeout
+	var g := {}
+	for s in ["S", "H", "D", "C"]:
+		g[s] = snappedf(table.element_glow(s), 0.01)
+	var ok: bool = g["H"] > 0.6 and g["C"] > 0.6 and g["S"] == 0.0 and g["D"] == 0.0
+	print("ELEMTEST glow=", g, " bench cards=", Rules.all_units(m.p).size() - Rules.board_count(m.p), " ", "OK" if ok else "FAIL")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shot="):
+			get_viewport().get_texture().get_image().save_png(arg.substr(7))
+	get_tree().quit()
+
+## Автотест 2.5.0: всё продано и золота нет — «В бой!» всё равно запускает бой (поражение), игра не застревает.
+func _emptyfight() -> void:
+	hud.show_overlay(null)
+	await get_tree().create_timer(0.8).timeout
+	m.p.board = [null, null, null, null, null]
+	var bench: Array = []
+	bench.resize(Data.BENCH_SIZE)
+	m.p.bench = bench
+	m.p.gold = 0
+	_sync_all(false)
+	_refresh_hud()
+	await get_tree().process_frame
+	_on_act("speed", 4)
+	_fight()
+	await get_tree().create_timer(0.5).timeout
+	skip_battle = true
+	await get_tree().create_timer(3.0).timeout
+	print("EMPTYFIGHT phase=", m.phase, " outcome=", m.last_result.get("outcome", ""), " ", "OK" if m.phase in ["result", "over"] else "FAIL")
+	get_tree().quit()
+
 ## Автотест: карты магазина не съезжают при быстром наведении; правая кнопка с движением вращает арену, щелчок — жертва.
 ## Регрессия: увеличенная карта не должна перекрывать окно наград (баг 2.4.0).
 func _zoomtest() -> void:
@@ -370,6 +413,8 @@ func _dev_args() -> void:
 		elif a == "--dragtest": _dragtest()
 		elif a == "--uitest": _uitest()
 		elif a == "--zoomtest": _zoomtest()
+		elif a == "--elemtest": _elemtest()
+		elif a == "--emptyfight": _emptyfight()
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)
@@ -530,6 +575,7 @@ func _refresh_hud() -> void:
 	var board := Rules.board_units(p)
 	var info := Rules.team_info(board)
 	hud.set_hand_info(info.hand, Rules.unique_units(board), info.tl)
+	table.set_elements(info.tl.lv)
 	var need: int = Data.XPNEED[p.level] if int(p.level) < 8 else 0
 	var inc_text := ""
 	if not m.income.is_empty():
@@ -621,6 +667,8 @@ func _step_hint() -> String:
 	if m.extras and m.is_monster_round() and m.phase == "shop":
 		return "%s! Победите — выберете награду, в том числе легендарного героя. Поражение отнимет вдвое меньше ОЗ." % Match.monster_info(m.round_n).title
 	if Rules.all_units(p).is_empty():
+		if int(p.gold) <= 0:
+			return "Героев и золота нет — нажмите «В бой!». Раунд будет проигран, но придёт доход и можно будет купить героев."
 		return "Купите героя в магазине внизу: клик по карте."
 	if Rules.board_count(p) == 0:
 		return "Перетащите героя со скамьи на линию боя."
@@ -639,7 +687,7 @@ func _update_slots() -> void:
 		var on: bool = i < cap or m.p.board[i] != null
 		table.highlight_slot("board:%d" % i, 1.0 if on else 0.25)
 		table.highlight_slot("eboard:%d" % i, 1.0)
-	for i in 6:
+	for i in Data.BENCH_SIZE:
 		table.highlight_slot("bench:%d" % i, 1.0)
 	table.highlight_slot("sell", 1.0 if not in_battle else 0.3)
 
@@ -1055,7 +1103,9 @@ func _wait(t: float) -> void:
 func _fight() -> void:
 	if m.phase != "shop" or in_battle:
 		return
-	if Rules.board_count(m.p) == 0:
+	# пустое поле: если герои есть — подсказать; если продано всё и золота нет — бой всё равно идёт (поражение),
+	# иначе игрок застревал в магазине навсегда (2.5.0)
+	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
 		hud.toast("Поставьте хотя бы одного героя на линию", "bad")
 		return
 	if not feed_state.is_empty():
@@ -1586,7 +1636,9 @@ const RULES_TEXT := """Магазин. Каждый раунд приносит 
 
 Поле — это ваша рука. До 5 героев на линиях. Пара, две пары, тройка, стрит, флеш, фулл-хаус, каре (только с Джокером) и стрит-флеш усиливают весь отряд. Комбинацию собирают только разные герои: копии одного считаются одной картой.
 
-Стихии — союзы. 2 или 4 разных героя одной стихии: Лёд — криты, Огонь — отряд лечится каждый ход, Свет — щит на старте боя, Природа — больше ОЗ.
+Стихии — союзы. 2 или 4 разных героя одной стихии: Лёд — криты, Огонь — отряд лечится каждый ход, Свет — щит на старте боя, Природа — больше ОЗ. Стихия, чей союз действует на ваш отряд, горит на эмблеме в центре арены и на борту стола (4 героя — ярче).
+
+Скамья — 7 мест: держите там копии героев, чтобы слить их в ★★ и ★★★. Витрина иногда подбрасывает героя, которого не хватает до стрита, флеша, фулл-хауса или стрит-флеша.
 
 Магия. Усиления отдаются героям между боями (клик по карте в руке, затем по герою). Заклинания разыгрываются в бою, не больше 2 за бой.
 

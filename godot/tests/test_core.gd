@@ -14,6 +14,10 @@ func _init() -> void:
 		if a.begins_with("--games="):
 			sim_games = int(a.substr(8))
 	Rules.classic = true   # ядро сверяется с web v1.4 — на её числах (новый баланс проверяет test_extras)
+	D.BENCH_SIZE = 6       # в web v1.4 скамья 6 мест (в игре с 2.5.0 — 7)
+	D.HANDS["flush"]["atk"] = 0.15   # флеш web v1.4 (в игре с 2.5.0 — 0,10)
+	D.HANDS["flush"]["hp"] = 0.15
+	Rules.DMG_MULT = 1.5
 	var t0: int = Time.get_ticks_msec()
 	test_rng()
 	test_hands()
@@ -122,14 +126,14 @@ func test_merges() -> void:
 	eq(Rules.all_units(s3).size(), 1, "после ★★★ одна карта")
 	# полная скамья: третья копия всё равно сливается
 	var s4: Dictionary = Rules.new_side()
-	for i in 6:
-		s4["bench"][i] = U(["spider", "spider", "nun", "crossbow", "leech", "sellsword"][i])
+	for i in D.BENCH_SIZE:
+		s4["bench"][i] = U(["spider", "spider", "nun", "crossbow", "leech", "sellsword", "cardsharp"][i])
 	var r4: Dictionary = Rules.gain_unit(s4, U("spider"))
 	ok(r4["ok"] and r4["merged"] != null and int(r4["merged"]["star"]) == 2, "полная скамья + 2 копии → слияние")
-	eq((s4["bench"] as Array).size(), 6, "скамья снова 6 мест")
-	ok(not Rules.gain_unit(s4, U("vampire"))["ok"] or Rules.all_units(s4).size() == 6, "")
+	eq((s4["bench"] as Array).size(), D.BENCH_SIZE, "скамья снова %d мест" % D.BENCH_SIZE)
+	ok(not Rules.gain_unit(s4, U("vampire"))["ok"] or Rules.all_units(s4).size() == D.BENCH_SIZE, "")
 	var s5: Dictionary = Rules.new_side()
-	for i in 6:
+	for i in D.BENCH_SIZE:
 		s5["bench"][i] = U("nun")
 	s5["bench"][0] = U("crossbow")
 	ok(not Rules.gain_unit(s5, U("gravedigger"))["ok"], "полная скамья без копий — нельзя")

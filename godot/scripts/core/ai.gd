@@ -64,7 +64,7 @@ static func arrange(side: Dictionary) -> void:
 	var board: Array = []
 	board.resize(5)
 	var bench: Array = []
-	bench.resize(6)
+	bench.resize(D.BENCH_SIZE)
 	side["board"] = board
 	side["bench"] = bench
 	var tanky: Array = Rules.ssort(best, func(a: Dictionary, b: Dictionary) -> float: return float(int(Rules.stats(b)["hp"]) - int(Rules.stats(a)["hp"])))
@@ -72,11 +72,11 @@ static func arrange(side: Dictionary) -> void:
 	for i in tanky.size():
 		board[lanes[i]] = tanky[i]
 	for i in rest.size():
-		if i < 6:
+		if i < D.BENCH_SIZE:
 			bench[i] = rest[i]
 		else:
 			side["gold"] = int(side["gold"]) + Rules.sell_value(rest[i])
-	for i in 6:
+	for i in D.BENCH_SIZE:
 		var food: Variant = bench[i]
 		if food == null or int(food["star"]) < 2:
 			continue

@@ -31,6 +31,7 @@ func _init() -> void:
 	test_save_load()
 	test_determinism()
 	test_simulation()
+	test_v25()
 	print("\n%d проверок, ошибок: %d (%.1f с)" % [checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if fails > 0 else 0)
 
@@ -576,3 +577,41 @@ func test_balance_v2() -> void:
 	eq([Rules.streak_gold(2), Rules.streak_gold(3), Rules.streak_gold(5), Rules.streak_gold(-4)], [0, 1, 1, 3], "золото за серию: победы — меньше, поражения — как раньше")
 	var m5: Dictionary = Match.monster_info(5)
 	ok(int(m5["tier"]) == 1, "Страж 5-го раунда")
+
+## 2.5.0: бой с пустым полем, «дырка» в старшей руке в магазине, скамья 7, флеш +10%, Джокер чаще, урон ×1,2.
+func test_v25() -> void:
+	section("2.5.0")
+	eq(D.BENCH_SIZE, 7, "скамья 7 мест")
+	eq((Rules.new_side()["bench"] as Array).size(), 7, "новая сторона — скамья 7")
+	eq(float(D.HANDS["flush"]["atk"]), 0.10, "флеш +10% АТК")
+	ok(Rules.magic_weight("joker") > 0.5, "Джокер выпадает чаще")
+	eq(Rules.round_damage(2, 3), 6, "урон (2+3)×1,2 = 6")
+	# всё продано, золота нет — бой всё равно начинается и проигрывается
+	var m: Match = Match.new(4242, true)
+	m.new_game("normal")
+	m.p["gold"] = 0
+	ok(Rules.all_units(m.p).is_empty(), "у игрока нет героев")
+	var b: Battle = m.start_battle()
+	ok(b != null and m.phase == "battle", "бой с пустым полем начинается")
+	b.run_to_end()
+	var r: Dictionary = m.finish_battle(b.result())
+	eq(r["outcome"], "lose", "пустое поле — поражение")
+	ok(m.phase == "result" or m.phase == "over", "партия идёт дальше")
+	# «дырка» в стрит-флеше: на поле Свет 3-4-5-6, свободное место → в подсказках Палач (Свет 7) или Наёмник… ★ любые
+	var sd: Dictionary = Rules.new_side()
+	sd["level"] = 4
+	sd["board"][0] = U("sellsword"); sd["board"][1] = U("crossbow"); sd["board"][2] = U("halberdier"); sd["board"][3] = U("inquisitor")
+	var draws: Array = Rules.draw_ids(sd, D.ODDS[4])
+	ok(draws.has("executioner"), "подсказка стрит-флеша: Палач (♦7) — %s" % str(draws))
+	for id: String in draws:
+		var t: Array = Rules.board_units(sd) + [U(id)]
+		ok(D.HAND_ORDER.find(Rules.eval_units(t)) >= D.HAND_ORDER.find("straight"), "%s даёт стрит или старше" % id)
+	# роял с Джокером: Лёд 10-J-Q + герой с Джокером, полное поле → подсказка Жнец (♠A)
+	var sr: Dictionary = Rules.new_side()
+	sr["level"] = 8
+	sr["board"] = [U("guildkiller"), U("guildmaster"), U("spadequeen"), U("cutpurse", 1, ["joker"]), U("leech")]
+	ok(Rules.draw_ids(sr, D.ODDS[8]).has("reaper"), "подсказка рояла: Жнец")
+	# мало героев на поле — подсказок нет
+	var s3: Dictionary = Rules.new_side()
+	s3["board"][0] = U("sellsword"); s3["board"][1] = U("crossbow")
+	ok(Rules.draw_ids(s3, D.ODDS[4]).is_empty(), "меньше 4 героев — без подсказок")

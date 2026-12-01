@@ -322,6 +322,11 @@ static func help_id(level: int, side: Dictionary, rng: Rng) -> String:
 		if ranks.has(int(d["r"])) and not have.has(id) and int(odds[mini(int(d["c"]), 5) - 1]) > 0:
 			mates.append(id)
 	var pool: Array
+	if not classic:
+		# 2.5.0: «дырка» в старшей руке — герой, с которым на поле выйдет стрит/флеш/фулл-хаус и выше
+		var draws: Array = draw_ids(side, odds)
+		if draws.size() > 0 and rng.next() < 0.5:
+			return draws[int(floorf(rng.next() * float(draws.size())))]
 	if rng.next() < 0.5 and mates.size() > 0:
 		pool = mates
 	elif copies.size() > 0:
@@ -331,6 +336,42 @@ static func help_id(level: int, side: Dictionary, rng: Rng) -> String:
 	if pool.is_empty():
 		return ""
 	return pool[int(floorf(rng.next() * float(pool.size())))]
+
+## Герои магазина (которых ещё нет), с которыми лучшая рука поля станет стритом или старше и лучше текущей:
+## добавить на свободное место или заменить одного героя на поле. Нужны 4+ героя на поле.
+static func draw_ids(side: Dictionary, odds: Array) -> Array:
+	var board: Array = unique_units(board_units(side))
+	if board.size() < 4:
+		return []
+	var jokers: int = 0
+	for u: Dictionary in board:
+		if has_joker(u): jokers += 1
+	if jokers >= 2:
+		return []   # с двумя Джокерами рука и так почти любая, а перебор дорогой
+	var have: Dictionary = {}
+	for u: Dictionary in all_units(side):
+		have[u["id"]] = true
+	var cur: int = D.HAND_ORDER.find(eval_units(board))
+	var need: int = maxi(D.HAND_ORDER.find("straight"), cur + 1)
+	var cap: int = cap_of(int(side["level"]))
+	var out: Array = []
+	for id: String in D.BASE_HEROES:
+		if have.has(id) or int(odds[mini(int(D.BASE_HEROES[id]["c"]), 5) - 1]) <= 0:
+			continue
+		var nu: Dictionary = {"id": id, "star": 1, "items": []}
+		var tries: Array = []
+		if board.size() < mini(5, cap):
+			tries.append(board + [nu])
+		elif board.size() == 5:
+			for i in 5:
+				var t: Array = board.duplicate()
+				t[i] = nu
+				tries.append(t)
+		for t: Array in tries:
+			if D.HAND_ORDER.find(eval_units(t)) >= need:
+				out.append(id)
+				break
+	return out
 
 static func roll_shop(level: int, side: Variant, rng: Rng) -> Array:
 	var hc: float = help_chance(side)
@@ -344,13 +385,19 @@ static func roll_shop(level: int, side: Variant, rng: Rng) -> Array:
 		out.append(id)
 	return out
 
+## Вес выпадения магии. Джокер в 2.5.0 выпадает чаще (0,6), в классике — как в web v1.4 (0,35).
+static func magic_weight(k: String) -> float:
+	if classic and k == "joker":
+		return 0.35
+	return float(D.MAGIC[k]["w"])
+
 static func roll_magic(rng: Rng) -> String:
 	var tot: float = 0.0
 	for k: String in D.MAGIC:
-		tot += float(D.MAGIC[k]["w"])
+		tot += magic_weight(k)
 	var x: float = rng.next() * tot
 	for k: String in D.MAGIC:
-		x -= float(D.MAGIC[k]["w"])
+		x -= magic_weight(k)
 		if x < 0.0:
 			return k
 	return D.MAGIC.keys()[0]
@@ -487,8 +534,10 @@ static func do_feed(side: Dictionary, recv_uid: int, food_uid: int) -> Dictionar
 # ---------- золото и урон ----------
 
 ## Урон за проигранный раунд: ×1,5 к старому (под 100 ОЗ), не больше DMG_CAP.
+## 2.5.0: ×1,2 (было ×1,5) — партия длиннее (~13 раундов вместо ~12), успевают собраться старшие руки.
+static var DMG_MULT: float = 1.2
 static func round_damage(base: int, surv: int) -> int:
-	return mini(D.DMG_CAP, r(float(base + surv) * 1.5))
+	return mini(D.DMG_CAP, r(float(base + surv) * (1.5 if classic else DMG_MULT)))
 
 static func base_damage(round_n: int) -> int:
 	return 1 + floori(round_n / 3.0)

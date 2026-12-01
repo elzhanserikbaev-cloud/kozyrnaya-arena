@@ -486,7 +486,7 @@ func ready_for_battle() -> void:
 	var m: Match = game.m
 	if waiting or m.phase != "shop":
 		return
-	if Rules.board_count(m.p) == 0:
+	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
 		game.hud.toast("Поставьте хотя бы одного героя на линию", "bad"); return
 	if not game.feed_state.is_empty():
 		game._end_feed()

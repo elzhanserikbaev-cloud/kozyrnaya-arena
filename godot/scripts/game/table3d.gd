@@ -10,7 +10,7 @@ signal empty_pressed(button: int)
 signal hover_changed(card: Card3D)
 
 const BOARD_N := 5
-const BENCH_N := 6
+const BENCH_N := 7   # = Data.BENCH_SIZE
 
 var camera: Camera3D
 var cam_target := Vector3(0, 0, 1.3)
@@ -31,14 +31,15 @@ var bottom_px := 206.0
 
 static func pos_board(i: int) -> Vector3: return Vector3((i - 2) * 1.6, 0, 1.95)
 static func pos_enemy(i: int) -> Vector3: return Vector3((i - 2) * 1.6, 0, -2.1)
-static func pos_bench(i: int) -> Vector3: return Vector3(-4.75 + i * 1.5, 0, 4.5)
-static func pos_sell() -> Vector3: return Vector3(4.6, 0, 4.5)
+static func pos_bench(i: int) -> Vector3: return Vector3(-5.4 + i * 1.5, 0, 4.5)
+static func pos_sell() -> Vector3: return Vector3(5.2, 0, 4.5)
 
 func _ready() -> void:
 	_build_env()
 	_build_table()
 	_build_slots()
 	_build_divider()
+	_build_elements()
 	_build_camera()
 
 func _tex(p: String) -> Texture2D:
@@ -234,6 +235,106 @@ func _plaque(pos: Vector3, accent: Color) -> Node3D:
 	b.position = Vector3(0, -0.27, 0.01)
 	n.add_child(b)
 	return n
+
+# ---------- эмблема стихий в центре арены ----------
+## Значки вырезаны из сукна (assets/table/elem_*.png) и лежат точно поверх нарисованных.
+## Стихия, чей союз действует на отряд игрока, «горит»: значок светится сам, под ним мягкое пятно цвета стихии
+## и маленький свет на сукно. Уровень 1 — тише, уровень 2 — ярче. Без неона: никакого GlowLayer.
+## [стихия, центр значка на сукне (px из 2048), размер значка (px), текстура, размер пятна света]:
+## четверти эмблемы в центре и медальоны на борту (Лёд — сверху, Огонь — справа, Природа — слева, Свет — снизу).
+const ELEM_SPOTS := [
+	["S", Vector2(980, 980), 72.0, "elem_ice", 1.05], ["H", Vector2(1069, 981), 72.0, "elem_fire", 1.05],
+	["C", Vector2(980, 1067), 72.0, "elem_nature", 1.05], ["D", Vector2(1068, 1068), 72.0, "elem_light", 1.05],
+	["S", Vector2(1023, 65), 88.0, "elem_rim_ice", 1.5], ["H", Vector2(1983, 1027), 88.0, "elem_rim_fire", 1.5],
+	["C", Vector2(65, 1022), 88.0, "elem_rim_nature", 1.5], ["D", Vector2(1024, 1982), 88.0, "elem_rim_light", 1.5],
+]
+var elems := {}        # s → {spots:[{root, icon_mat, glow_mat, light}], lv, t, k}
+
+func _build_elements() -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	grad.add_point(0.45, Color(1, 1, 1, 0.45))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128; gt.height = 128
+	for sp: Array in ELEM_SPOTS:
+		var s: String = sp[0]
+		var px: Vector2 = sp[1]
+		var ipx: float = sp[2]
+		var gs: float = sp[4]
+		var pos := Vector3((px.x / 2048.0 - 0.5) * 14.2 * 1.3, 0.0, (px.y / 2048.0 - 0.5) * 14.2)
+		var col: Color = Data.SUITS[s].color
+		var root := Node3D.new()
+		root.position = pos
+		root.visible = false
+		add_child(root)
+		var glow := MeshInstance3D.new()
+		var gq := PlaneMesh.new(); gq.size = Vector2(gs, gs * 0.78)
+		glow.mesh = gq
+		glow.position.y = 0.008
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		gm.albedo_texture = gt
+		gm.albedo_color = Color(col.r, col.g, col.b, 0.0)
+		glow.material_override = gm
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(glow)
+		var icon := MeshInstance3D.new()
+		var iq := PlaneMesh.new(); iq.size = Vector2(ipx / 2048.0 * 14.2 * 1.3, ipx / 2048.0 * 14.2)
+		icon.mesh = iq
+		icon.position.y = 0.012
+		var im := StandardMaterial3D.new()
+		im.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		im.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		im.albedo_texture = _tex("res://assets/table/%s.png" % sp[3])
+		im.albedo_color = Color(1, 1, 1, 0.0)
+		im.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		icon.material_override = im
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(icon)
+		var li := OmniLight3D.new()
+		li.light_color = col.lightened(0.2)
+		li.position.y = 0.45
+		li.omni_range = 1.4 * gs
+		li.light_energy = 0.0
+		li.shadow_enabled = false
+		root.add_child(li)
+		if not elems.has(s):
+			elems[s] = {"spots": [], "lv": 0, "t": 0.0, "k": 0.0}
+		(elems[s].spots as Array).append({"root": root, "icon_mat": im, "glow_mat": gm, "light": li})
+
+## Уровни союзов отряда игрока {S,H,D,C → 0..2}: горят стихии с уровнем ≥ 1.
+func set_elements(lv: Dictionary) -> void:
+	for s: String in elems:
+		elems[s].lv = int(lv.get(s, 0))
+
+## 1.0 — стихия горит (для тестов).
+func element_glow(s: String) -> float:
+	return float(elems[s].k) if elems.has(s) else 0.0
+
+func _process(delta: float) -> void:
+	for s: String in elems:
+		var e: Dictionary = elems[s]
+		var lv: int = e.lv
+		var target: float = 0.0 if lv <= 0 else (0.7 if lv == 1 else 1.0)
+		e.k = move_toward(float(e.k), target, delta * 2.5)
+		e.t = float(e.t) + delta
+		var k: float = e.k
+		var pulse: float = 0.85 + 0.15 * sin(float(e.t) * (2.4 if lv >= 2 else 1.6))
+		var col: Color = Data.SUITS[s].color
+		for sp: Dictionary in e.spots:
+			sp.root.visible = k > 0.001
+			if k <= 0.001:
+				continue
+			(sp.icon_mat as StandardMaterial3D).albedo_color = Color(1.15, 1.15, 1.15, k)
+			(sp.glow_mat as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.85 * k * pulse)
+			(sp.light as OmniLight3D).light_energy = 1.8 * k * pulse
 
 ## Подписи рук на табличках: who — чья рука, hand — название, bonus — бонус.
 func set_hands(enemy_who: String, enemy_hand: String, enemy_bonus: String, my_hand: String, my_bonus: String) -> void:
