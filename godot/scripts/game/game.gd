@@ -270,6 +270,42 @@ func _elemtest() -> void:
 			get_viewport().get_texture().get_image().save_png(arg.substr(7))
 	get_tree().quit()
 
+## Автотест 2.5.1: облегчённая графика включается/выключается, кэш лиц карт не растёт бесконечно.
+func _litetest() -> void:
+	hud.show_overlay(null)
+	await get_tree().create_timer(0.8).timeout
+	var ok := true
+	settings.lite = 1
+	_apply_settings()
+	ok = ok and is_lite() and not table.key_light.shadow_enabled and not table.env.fog_enabled
+	ok = ok and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and CardFaces._vp.size == Vector2i(CardFaces.TW / 2, CardFaces.TH / 2)
+	# карты на столе перерисовываются в новом разрешении
+	for k in cards:
+		cards[k].queue_free()
+	cards.clear()
+	_sync_all(false)
+	_refresh_hud()
+	var t0 := Time.get_ticks_msec()
+	while CardFaces._busy and Time.get_ticks_msec() - t0 < 10000:
+		await get_tree().process_frame
+	var baked_ms := Time.get_ticks_msec() - t0
+	var c: Card3D = cards.values()[0]
+	await get_tree().create_timer(0.5).timeout
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--lshot="):   # своё имя: общий --shot закрывает игру раньше времени
+			get_viewport().get_texture().get_image().save_png(arg.substr(8))
+	# кэш не растёт бесконечно
+	for id in Data.HEROES:
+		for st in [1, 2, 3]:
+			CardFaces.face(id, st)
+	var cs: int = CardFaces.cache_size()
+	ok = ok and cs <= CardFaces.CACHE_MAX_LITE and baked_ms < 10000
+	settings.lite = 0
+	_apply_settings()
+	ok = ok and not is_lite() and table.key_light.shadow_enabled and CardFaces._vp.size == Vector2i(CardFaces.TW, CardFaces.TH)
+	print("LITETEST cache=", cs, " faces baked in ", baked_ms, " ms, phone=", is_phone(), " ", "OK" if ok else "FAIL")
+	get_tree().quit()
+
 ## Автотест 2.5.0: всё продано и золота нет — «В бой!» всё равно запускает бой (поражение), игра не застревает.
 func _emptyfight() -> void:
 	hud.show_overlay(null)
@@ -415,6 +451,7 @@ func _dev_args() -> void:
 		elif a == "--zoomtest": _zoomtest()
 		elif a == "--elemtest": _elemtest()
 		elif a == "--emptyfight": _emptyfight()
+		elif a == "--litetest": _litetest()
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)
@@ -806,6 +843,9 @@ func _on_act(name: String, arg: Variant) -> void:
 			_save_settings(); _apply_settings(); _show_settings()
 		"toggle_big":
 			settings.big_ui = not settings.big_ui
+			_save_settings(); _apply_settings(); _show_settings()
+		"toggle_lite":
+			settings.lite = 0 if is_lite() else 1
 			_save_settings(); _apply_settings(); _show_settings()
 		"menu":
 			_show_start()
@@ -1467,7 +1507,16 @@ func _next_round() -> void:
 	_save()
 
 # =================== партия, сохранение ===================
-var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false}
+var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1}
+
+## Телефон или планшет (приложение или браузер на телефоне).
+static func is_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+## Облегчённая графика: lite = -1 — сама (на телефоне вкл.), 0 — выкл., 1 — вкл.
+func is_lite() -> bool:
+	var l: int = int(settings.get("lite", -1))
+	return is_phone() if l < 0 else l == 1
 var tutorial: Node = null
 
 func _save_settings() -> void:
@@ -1487,6 +1536,11 @@ func _apply_settings() -> void:
 			DisplayServer.window_set_mode(want)
 	speed = int(settings.speed)
 	get_tree().root.content_scale_factor = 1.22 if settings.big_ui else 1.0
+	var lite := is_lite()
+	table.set_lite(lite)
+	CardFaces.set_lite(lite)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if lite else Viewport.MSAA_2X
+	get_viewport().scaling_3d_scale = 0.75 if lite else 1.0
 	table._frame()
 
 func _load_settings() -> void:
@@ -1710,6 +1764,9 @@ func _show_settings() -> void:
 	if OS.get_name() in ["Windows", "macOS", "Linux", "FreeBSD"]:
 		v.add_child(_button("Полный экран: %s" % ("вкл." if settings.fullscreen else "выкл."), "toggle_fs", null, "BlueButton" if settings.fullscreen else ""))
 	v.add_child(_button("Крупный интерфейс (телефон, планшет): %s" % ("вкл." if settings.big_ui else "выкл."), "toggle_big", null, "BlueButton" if settings.big_ui else ""))
+	var lb := _button("Облегчённая графика (если игра тормозит): %s" % ("вкл." if is_lite() else "выкл."), "toggle_lite", null, "BlueButton" if is_lite() else "")
+	lb.tooltip_text = "Без теней, тумана и сглаживания, карты в меньшем разрешении. На телефоне включена сама."
+	v.add_child(lb)
 	v.add_child(_button("Готово", "menu", null, "GoldButton"))
 	hud.show_overlay(v)
 

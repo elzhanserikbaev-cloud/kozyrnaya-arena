@@ -21,6 +21,13 @@ const MAGIC_ICON_C := Vector2(256, 207)
 const ELEM := {"S": "ice", "H": "fire", "D": "light", "C": "nature"}
 
 var _cache := {}          # ключ → ImageTexture
+var _order: Array = []    # ключи кэша от давних к свежим (вытеснение старых лиц)
+## Сколько лиц держать в кэше. Раньше кэш рос всю партию (~2 МБ на лицо) — на телефонах кончалась память.
+## Лицо, которое ещё висит на карте или кнопке, не пропадает: его держит сама карта, из кэша уходит только ссылка.
+const CACHE_MAX := 120
+const CACHE_MAX_LITE := 80
+## Облегчённая графика (телефоны): лица запекаются в половинном разрешении (раскладка та же, растягивается).
+var lite := false
 var _queue: Array = []    # [{key, build:Callable}]
 var _busy := false
 var _vp: SubViewport
@@ -38,6 +45,19 @@ func _ready() -> void:
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_vp.disable_3d = true
 	add_child(_vp)
+
+func set_lite(on: bool) -> void:
+	if on == lite:
+		return
+	lite = on
+	_vp.size = Vector2i(TW / 2, TH / 2) if on else Vector2i(TW, TH)
+	_vp.size_2d_override = Vector2i(TW, TH)
+	_vp.size_2d_override_stretch = true
+	_cache.clear()     # новые лица — в новом разрешении; уже показанные остаются у своих карт
+	_order.clear()
+
+func cache_size() -> int:
+	return _cache.size()
 
 func _font(path: String, bold: bool, weight := 0) -> Font:
 	if ResourceLoader.exists(path):
@@ -90,11 +110,17 @@ func back() -> Texture2D:
 
 func _job(key: String, build: Callable) -> Texture2D:
 	if _cache.has(key):
+		_order.erase(key)
+		_order.append(key)
 		return _cache[key]
-	var img := Image.create(TW, TH, false, Image.FORMAT_RGBA8)
+	var img := Image.create(_vp.size.x, _vp.size.y, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.18, 0.12, 0.09, 1))
 	var t := ImageTexture.create_from_image(img)
 	_cache[key] = t
+	_order.append(key)
+	var cap: int = CACHE_MAX_LITE if lite else CACHE_MAX
+	while _order.size() > cap:
+		_cache.erase(_order.pop_front())
 	_queue.append({"tex": t, "build": build})
 	if not _busy:
 		_pump()

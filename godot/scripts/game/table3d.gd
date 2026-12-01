@@ -249,6 +249,17 @@ const ELEM_SPOTS := [
 	["C", Vector2(65, 1022), 88.0, "elem_rim_nature", 1.5], ["D", Vector2(1024, 1982), 88.0, "elem_rim_light", 1.5],
 ]
 var elems := {}        # s → {spots:[{root, icon_mat, glow_mat, light}], lv, t, k}
+## Облегчённая графика (телефоны): без теней, тумана, цветокоррекции и светильников стихий.
+var lite := false
+
+func set_lite(on: bool) -> void:
+	lite = on
+	key_light.shadow_enabled = not on
+	env.fog_enabled = not on
+	env.adjustment_enabled = not on
+	for s: String in elems:
+		for sp: Dictionary in elems[s].spots:
+			(sp.light as OmniLight3D).visible = not on
 
 func _build_elements() -> void:
 	var grad := Gradient.new()
