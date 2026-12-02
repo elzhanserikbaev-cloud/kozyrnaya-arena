@@ -340,6 +340,39 @@ func _litetest() -> void:
 	print("LITETEST cache=", cs, " faces baked in ", baked_ms, " ms, phone=", is_phone(), " ", "OK" if ok else "FAIL")
 	get_tree().quit()
 
+## Снимки для страницы на GitHub: главное меню, закупка в середине игры, разгар боя. --promoshot=папка
+func _promoshot(dir: String) -> void:
+	var save := func(n: String) -> void:
+		get_viewport().get_texture().get_image().save_png(dir + "/" + n + ".png")
+		print("PROMO " + n)
+	settings.tutorial_done = true
+	await get_tree().create_timer(2.0).timeout
+	while CardFaces._busy: await get_tree().process_frame
+	save.call("menu")
+	hud.show_overlay(null)
+	_new_game("normal")
+	await get_tree().create_timer(0.8).timeout
+	m.round_n = 7; m.p.level = 6; m.p.gold = 27; m.p.hp = 74; m.ai.hp = 61; m.ai.level = 6
+	m.p.board = [Rules.new_unit("reaper", 2), Rules.new_unit("blooddemon", 2), Rules.new_unit("guildmaster", 1), Rules.new_unit("plaguelord", 2), Rules.new_unit("tyrant", 1)]
+	m.p.bench = [Rules.new_unit("vampire", 1), Rules.new_unit("nun", 1), Rules.new_unit("duelist", 2), null, null, null, null]
+	m.ai.board = [Rules.new_unit("leech", 2), Rules.new_unit("spider", 2), Rules.new_unit("bogwitch", 1), Rules.new_unit("halberdier", 2), Rules.new_unit("crossbow", 2)]
+	for k in cards: cards[k].queue_free()
+	cards.clear()
+	_sync_all(false)
+	_refresh_hud()
+	await get_tree().create_timer(1.0).timeout
+	while CardFaces._busy: await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	save.call("shop")
+	_fight()
+	var t0 := Time.get_ticks_msec()
+	while in_battle and Time.get_ticks_msec() - t0 < 5200:
+		await get_tree().process_frame
+	save.call("battle")
+	await get_tree().create_timer(1.6).timeout
+	save.call("battle2")
+	get_tree().quit()
+
 ## Автотест 2.6.0 (окно, за экраном): чистый интерфейс, меню, заставка рук, встряска, итоги закрываются сами,
 ## «Перекрёсток» на 3-м раунде не даёт начать бой, пока не выбран подарок. --vdir=папка для снимков.
 func _v26test(args: PackedStringArray) -> void:
@@ -612,6 +645,7 @@ func _dev_args() -> void:
 		elif a == "--emptyfight": _emptyfight()
 		elif a == "--litetest": _litetest()
 		elif a == "--v26test": _v26test(args)
+		elif a.begins_with("--promoshot="): _promoshot(a.substr(12))
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)
