@@ -94,6 +94,18 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			print(st); last_state = st
 		if net_game == null or not is_instance_valid(net_game):
 			break
+		if args.has("--afk"):
+			# проверка таймера: игрок ничего не нажимает — ни подарков, ни «В бой!», ни «Следующий раунд»
+			if m.phase == "result" and last_round != m.round_n:
+				last_round = m.round_n
+				_log_line("AFK round=%d hp=%d" % [m.round_n, int(m.p.hp)])
+			if nshot != "" and m.phase == "shop" and net_game.time_left() >= 0 and net_game.time_left() <= 8 and not FileAccess.file_exists(nshot):
+				get_viewport().get_texture().get_image().save_png(nshot)
+				_log_line("NSHOT " + nshot)
+			if hud.overlay.visible and net_game.view == "play" and m.phase != "result" and not net_game.started:
+				_log_line("GAME OVER " + JSON.stringify(net_game.players.map(func(p): return [p.name, p.hp, p.place])))
+				break
+			continue
 		if m.phase == "shop" and net_game.started and not m.pending_reward.is_empty() and args.has("--ignore-event") and m.round_n >= 3:
 			# проверка зависания: подарок не выбираем и в бой не идём — ведущий начнёт бой по таймауту
 			if last_round != m.round_n:
@@ -1086,6 +1098,14 @@ func _on_overlay_changed(_shown: bool) -> void:
 
 ## Увеличенная карта прячется, если карта под ней исчезла (продана, слита, погибла).
 func _process(_dt: float) -> void:
+	if net_game != null and net_game.view == "play":
+		var tl: int = net_game.time_left() if m.phase in ["shop", "wait", "result"] else -1
+		hud.set_timer(tl, net_game.waiting)
+		if tl >= 0 and tl <= 5 and tl != net_game._last_tick and not net_game.waiting:
+			net_game._last_tick = tl
+			Sfx.play("stone_soft")   # последние секунды — тихий стук
+	elif hud.timer_box.visible:
+		hud.set_timer(-1)
 	if hud.zoom_box and hud.zoom_box.visible:
 		var c := table.hovered
 		if c == null or not is_instance_valid(c) or not c.is_visible_in_tree() or not c.has_meta("u") or hud.overlay.visible:

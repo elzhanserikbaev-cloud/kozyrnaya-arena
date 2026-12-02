@@ -8,8 +8,17 @@ extends Node
 const PROTO := 2   # 2: Стражи арены, легенды и награды в сетевой игре
 const MAX_PLAYERS := 8
 const ACK_TIMEOUT := 8.0
-const SUBMIT_TIMEOUT := 120.0
+## 2.6.1: таймер хода, его видят все. На закупку — SUBMIT_TIMEOUT с от начала раунда;
+## как только кто-то нажал «В бой!», остальным остаётся не больше AFTER_FIRST с.
+## Время вышло — ведущий просит опоздавших отправить поле (клиент сам расставит героев и закроет окна),
+## а через FORCE_GRACE с без ответа играет их прошлым полем.
+const SUBMIT_TIMEOUT := 90.0
+const AFTER_FIRST := 30.0
+const FORCE_GRACE := 8.0
 var submit_timeout := SUBMIT_TIMEOUT
+var _forced := false                # ведущий: опоздавшим уже отправлено «время вышло»
+var deadline_local := 0.0           # у всех: когда кончится время хода (часы этого компьютера), 0 — таймера нет
+var _last_tick := -1
 ## Быстрая игра: ведущий ждёт до QUICK_WAIT с или пока не соберётся QUICK_START_HUMANS людей,
 ## потом добирает ботов до QUICK_FILL игроков и начинает.
 const QUICK_WAIT := 40.0
@@ -398,9 +407,10 @@ func _host_start() -> void:
 	started = true
 	Net.accepting_players = false
 	h_round = 1
+	_plan_pairs(h_round)    # соперник 1-го раунда уходит раньше «start» — табло сразу заполнено
 	_to_all("start", [])
 	_broadcast_lobby()
-	_plan_pairs(h_round)
+	_start_shop_timer()
 
 func _update_quick_label() -> void:
 	if _quick_lbl == null or not is_instance_valid(_quick_lbl):
@@ -466,6 +476,8 @@ func _c_start() -> void:
 	game.m = m
 	game.hud.clear_log()
 	game.hud.add_log("Сетевая игра: %d игроков." % players.size(), "#f3cf73")
+	opp = {}
+	_take_next()
 	_sync_rivals()
 	game._sync_all()
 
@@ -565,6 +577,7 @@ func ready_for_battle() -> void:
 
 func _c_battle_begin(info: Dictionary) -> void:
 	waiting = false
+	deadline_local = 0.0
 	var m: Match = game.m
 	if not m.pending_reward.is_empty() and m.reward_source == "event":
 		# ведущий начал бой по таймауту, а подарок «Перекрёстка» не выбран — выбираем за игрока, чтобы не застрять
@@ -690,9 +703,59 @@ func _h_submit(from: int, snap: Dictionary) -> void:
 	snap.allin = bool(snap.get("allin", false)) and int(p.allin_cd) <= h_round
 	p.snap = snap
 	p.submitted = true
-	if _submit_deadline == 0.0:
-		_submit_deadline = Time.get_ticks_msec() / 1000.0 + submit_timeout
+	var now := Time.get_ticks_msec() / 1000.0
+	var cut := now + minf(AFTER_FIRST, submit_timeout)
+	if not _forced and (_submit_deadline == 0.0 or cut < _submit_deadline):
+		_set_deadline(cut)
 	_check_all_submitted()
+
+## Ведущий: новый срок хода — всем людям (секунды до конца, чтобы не зависеть от часов компьютеров).
+func _set_deadline(t: float) -> void:
+	_submit_deadline = t
+	var left := maxf(0.0, t - Time.get_ticks_msec() / 1000.0)
+	for id in H:
+		if not H[id].bot and H[id].alive:
+			_to_peer(int(id), "timer", [left])
+
+func _start_shop_timer() -> void:
+	_forced = false
+	_set_deadline(Time.get_ticks_msec() / 1000.0 + submit_timeout)
+
+## Клиент: срок хода от ведущего.
+func _c_timer(left: float) -> void:
+	deadline_local = Time.get_ticks_msec() / 1000.0 + left if left > 0.0 else 0.0
+	_last_tick = -1
+
+## Секунд до конца хода, -1 — таймера нет.
+func time_left() -> int:
+	if deadline_local <= 0.0 or not started:
+		return -1
+	return maxi(0, int(ceil(deadline_local - Time.get_ticks_msec() / 1000.0)))
+
+## Клиент: время вышло — закрыть окна, выбрать подарки за игрока, расставить героев и отправить поле.
+func _c_force_submit() -> void:
+	var m: Match = game.m
+	if not started or waiting or view != "play":
+		return
+	if m.phase == "result":
+		if not m.pending_reward.is_empty():
+			m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
+		game.hud.show_overlay(null)
+		next_round()
+	if m.phase != "shop":
+		return
+	if not m.pending_reward.is_empty():
+		m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
+	game.hud.show_overlay(null)
+	if not game.feed_state.is_empty():
+		game._end_feed()
+	game.hand_sel = -1
+	game.sel_uid = -1
+	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
+		Ai.arrange(m.p)
+	game._sync_all(false)
+	game.hud.toast("Время хода вышло — бой начинается", "bad")
+	ready_for_battle()
 
 func _check_all_submitted() -> void:
 	if not Net.is_host or not started or not _battles.is_empty() or _resolving:
@@ -726,6 +789,10 @@ func _bot_turn(p: Dictionary) -> void:
 
 func _start_round_battles() -> void:
 	_submit_deadline = 0.0
+	_forced = false
+	for id in H:
+		if not H[id].bot and H[id].alive:
+			_to_peer(int(id), "timer", [0.0])
 	var alive: Array = []
 	for id in H:
 		if H[id].alive:
@@ -899,8 +966,16 @@ func _process(_dt: float) -> void:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if _battles.is_empty():
-		if _submit_deadline > 0.0 and now > _submit_deadline:
-			# кто не успел — играет прошлым полем
+		if _submit_deadline > 0.0 and now > _submit_deadline and not _forced:
+			# время вышло: опоздавшие сами отправляют поле (клиент всё закроет и расставит)
+			_forced = true
+			_submit_deadline = now + FORCE_GRACE
+			for id in H:
+				var p: Dictionary = H[id]
+				if p.alive and not p.bot and not p.submitted:
+					_to_peer(int(id), "force_submit", [])
+		elif _submit_deadline > 0.0 and now > _submit_deadline:
+			# кто так и не ответил — играет прошлым полем
 			for id in H:
 				var p: Dictionary = H[id]
 				if p.alive and not p.bot and not p.submitted:
@@ -1024,6 +1099,7 @@ func _resolve_round() -> void:
 	else:
 		h_round += 1
 		_plan_pairs(h_round)
+		_start_shop_timer()
 	_resolving = false
 
 func _apply(me: Dictionary, them: Dictionary, outcome: String, dmg_me: int, dmg_them: int, my_all: bool, their_all: bool, results: Dictionary, _ghost: bool) -> void:

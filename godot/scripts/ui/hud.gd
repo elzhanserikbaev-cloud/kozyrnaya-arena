@@ -43,6 +43,8 @@ var bar_xp: ProgressBar
 var lbl_xp: Label
 var lbl_odds: RichTextLabel
 var econ_box: VBoxContainer
+var timer_box: PanelContainer
+var timer_lbl: Label
 var shop_head: Label
 var btns := {}
 var shop_box: HBoxContainer
@@ -127,6 +129,14 @@ func _build_top() -> void:
 	lbl_round = _label("Раунд 1", "TitleLabel", 15)
 	rp.add_child(lbl_round)
 	h.add_child(rp)
+	timer_box = PanelContainer.new()
+	timer_box.theme_type_variation = "ChipPanel"
+	timer_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	timer_box.tooltip_text = "Время на ход в сетевой игре. Вышло — бой начнётся сам, ваши герои встанут на линию."
+	timer_box.visible = false
+	timer_lbl = _label("", "TitleLabel", 17)
+	timer_box.add_child(timer_lbl)
+	h.add_child(timer_box)
 	h.add_child(_hp_block(true))
 	h.add_child(_hp_block(false))
 	# покерная рука и союзы стихий — коротко, прямо в верхней полосе
@@ -613,6 +623,14 @@ func set_table(rows: Array, next_text: String) -> void:
 		ic.visible = r.alive
 		h.add_child(mark); h.add_child(nm); h.add_child(ic); h.add_child(val)
 		table_list.add_child(h)
+
+## Таймер хода (сеть): secs < 0 — спрятать; waiting — вы уже нажали «В бой!», ждём остальных.
+func set_timer(secs: int, waiting := false) -> void:
+	timer_box.visible = secs >= 0
+	if secs < 0:
+		return
+	timer_lbl.text = ("Ждём других: %d с" if waiting else "Ход: %d с") % secs
+	timer_lbl.add_theme_color_override("font_color", Color("ff6a55") if secs <= 10 and not waiting else (UiTheme.MUTED if waiting else UiTheme.GOLD))
 
 # ---------- обновление ----------
 var _hp_prev := {"me": -1, "foe": -1}
