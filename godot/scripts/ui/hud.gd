@@ -42,6 +42,8 @@ var lbl_level: Label
 var bar_xp: ProgressBar
 var lbl_xp: Label
 var lbl_odds: RichTextLabel
+var econ_box: VBoxContainer
+var shop_head: Label
 var btns := {}
 var shop_box: HBoxContainer
 var magic_box: HBoxContainer
@@ -136,9 +138,11 @@ func _build_top() -> void:
 	hand_chip.add_theme_color_override("font_color", UiTheme.GOLD)
 	hp.add_child(hand_chip)
 	h.add_child(hp)
+	hp.visible = false        # 2.6.0: рука — на табличке у линии боя, вверху не дублируем
 	trait_chips = HBoxContainer.new()
 	trait_chips.add_theme_constant_override("separation", 4)
 	h.add_child(trait_chips)
+	trait_chips.visible = false   # стихии горят на арене; подробно — в «Сведениях»
 	chips_box = HBoxContainer.new()
 	chips_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chips_box.add_theme_constant_override("separation", 8)
@@ -149,8 +153,10 @@ func _build_top() -> void:
 	btn_sound = _btn("Звук", "sound", "GhostButton")
 	btn_sound.tooltip_text = "Включить или выключить звук"
 	h.add_child(btn_sound)
-	h.add_child(_btn("Правила", "rules", "GhostButton"))
-	h.add_child(_btn("Меню", "menu", "GhostButton"))
+	btn_sound.visible = false     # 2.6.0: звук и правила — в «Меню»
+	var mb := _btn("Меню", "pause", "GhostButton")
+	mb.tooltip_text = "Звук, правила, настройки, выход в главное меню"
+	h.add_child(mb)
 
 func _hp_block(me: bool) -> Control:
 	var v := HBoxContainer.new()
@@ -284,6 +290,9 @@ func _build_bottom() -> void:
 	lbl_odds.add_theme_font_size_override("normal_font_size", 13)
 	lbl_odds.custom_minimum_size = Vector2(200, 22)
 	econ.add_child(gh); econ.add_child(lbl_level); econ.add_child(bar_xp); econ.add_child(lbl_xp); econ.add_child(lbl_odds)
+	lbl_odds.visible = false      # 2.6.0: шансы — в подсказке при наведении на уровень
+	econ.mouse_filter = Control.MOUSE_FILTER_PASS
+	econ_box = econ
 	h.add_child(econ)
 	# кнопки магазина
 	shop_grid = GridContainer.new()
@@ -327,7 +336,8 @@ func _build_bottom() -> void:
 	shop_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var heroes := VBoxContainer.new()
 	heroes.add_theme_constant_override("separation", 2)
-	heroes.add_child(_label("ГЕРОИ · клик — купить, цена справа сверху", "HeaderLabel"))
+	shop_head = _label("ГЕРОИ · клик — купить, цена справа сверху", "HeaderLabel")
+	heroes.add_child(shop_head)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 8)
 	for i in 5:
@@ -605,10 +615,50 @@ func set_table(rows: Array, next_text: String) -> void:
 		table_list.add_child(h)
 
 # ---------- обновление ----------
+var _hp_prev := {"me": -1, "foe": -1}
+var _foe_prev_name := ""
+var _hp_tw := {}
+
+## Новая партия или загрузка — без анимации «−N» от прошлой партии.
+func reset_hp() -> void:
+	_hp_prev = {"me": -1, "foe": -1}
+	_foe_prev_name = ""
+
 func set_hp(me: int, foe: int, foe_name := "Соперник") -> void:
-	bar_me.value = me; lbl_me.text = str(me)
-	bar_foe.value = foe; lbl_foe.text = str(foe)
+	_hp_to(bar_me, lbl_me, me, "me", true)
+	_hp_to(bar_foe, lbl_foe, foe, "foe", foe_name == _foe_prev_name)
+	_foe_prev_name = foe_name
 	lbl_foe_name.text = foe_name
+
+## ОЗ уменьшились — полоса плавно убывает, над числом всплывает «−N» (2.6.0).
+func _hp_to(bar: ProgressBar, lbl: Label, v: int, k: String, same: bool) -> void:
+	var prev: int = int(_hp_prev[k])
+	_hp_prev[k] = v
+	if prev == v:
+		return
+	lbl.text = str(v)
+	if _hp_tw.has(k) and (_hp_tw[k] as Tween).is_valid():
+		(_hp_tw[k] as Tween).kill()
+	if not same or prev < 0 or v > prev:
+		bar.value = v
+		return
+	var tw := bar.create_tween()
+	_hp_tw[k] = tw
+	tw.tween_property(bar, "value", float(v), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var f := _label("−%d" % (prev - v), "TitleLabel", 22)
+	f.add_theme_color_override("font_color", Color("ff7a66"))
+	f.add_theme_constant_override("outline_size", 8)
+	f.add_theme_color_override("font_outline_color", Color(0.12, 0.04, 0.03))
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(f)
+	f.global_position = lbl.global_position + Vector2(-4, 18)
+	var ft := f.create_tween()
+	ft.set_parallel(true)
+	ft.tween_property(f, "global_position:y", f.global_position.y + 34, 1.3).set_ease(Tween.EASE_OUT)
+	ft.tween_property(f, "modulate:a", 0.0, 1.3).set_delay(0.5)
+	ft.chain().tween_callback(f.queue_free)
+	lbl.modulate = Color(1, 0.45, 0.4)
+	lbl.create_tween().tween_property(lbl, "modulate", Color.WHITE, 0.8)
 
 func set_chips(items: Array) -> void:
 	for c in chips_box.get_children():
@@ -718,6 +768,7 @@ func set_econ(gold: int, income_text: String, level: int, xp: int, xp_need: int,
 	for i in 5:
 		parts.append("[color=%s]%d%%[/color]" % [cols[i], o[i]])
 	lbl_odds.text = "Шансы: " + "  ".join(parts)
+	econ_box.tooltip_text = "Уровень %d: на поле до %d героев.\nШансы героев в магазине по цене 1 · 2 · 3 · 4 · 5 золота:\n%d%% · %d%% · %d%% · %d%% · %d%%" % [level, cap, o[0], o[1], o[2], o[3], o[4]]
 
 func set_shop(ids: Array, gold: int) -> void:
 	for i in shop_buttons.size():
@@ -741,6 +792,8 @@ func set_shop(ids: Array, gold: int) -> void:
 
 ## Подсказка над картой магазина: какую руку она соберёт («→ Тройка»).
 func set_shop_badges(texts: Array) -> void:
+	# подсказки «→ рука» над картами стоят на месте заголовка — пока они есть, заголовок прячем (не налезают)
+	shop_head.modulate.a = 0.0 if texts.any(func(t): return String(t) != "") else 1.0
 	for i in shop_buttons.size():
 		var l: Label = shop_buttons[i].get_node("st")
 		l.text = texts[i] if i < texts.size() else ""

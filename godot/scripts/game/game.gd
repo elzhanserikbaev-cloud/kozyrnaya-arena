@@ -94,6 +94,16 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			print(st); last_state = st
 		if net_game == null or not is_instance_valid(net_game):
 			break
+		if m.phase == "shop" and net_game.started and not m.pending_reward.is_empty() and args.has("--ignore-event") and m.round_n >= 3:
+			# проверка зависания: подарок не выбираем и в бой не идём — ведущий начнёт бой по таймауту
+			if last_round != m.round_n:
+				last_round = m.round_n
+				_log_line("IGNORE_EVENT round=%d" % m.round_n)
+		elif m.phase == "shop" and net_game.started and not m.pending_reward.is_empty():
+			var ch := m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
+			_log_line("EVENT round=%d %s" % [m.round_n, String(ch.get("offer", {}).get("title", ""))])
+			hud.show_overlay(null)
+			_sync_all(false)
 		if m.phase == "shop" and net_game.started and not net_game.waiting and last_round != m.round_n:
 			last_round = m.round_n
 			Ai.take_turn(m.p, m.round_n, "normal", rng)
@@ -318,6 +328,127 @@ func _litetest() -> void:
 	print("LITETEST cache=", cs, " faces baked in ", baked_ms, " ms, phone=", is_phone(), " ", "OK" if ok else "FAIL")
 	get_tree().quit()
 
+## Автотест 2.6.0 (окно, за экраном): чистый интерфейс, меню, заставка рук, встряска, итоги закрываются сами,
+## «Перекрёсток» на 3-м раунде не даёт начать бой, пока не выбран подарок. --vdir=папка для снимков.
+func _v26test(args: PackedStringArray) -> void:
+	var dir := ""
+	for a in args:
+		if a.begins_with("--vdir="): dir = a.substr(7)
+	var fails: Array = []
+	var shot := func(n: String) -> void:
+		if dir != "":
+			get_viewport().get_texture().get_image().save_png(dir + "/" + n + ".png")
+	var chk := func(cond: bool, what: String) -> void:
+		print(("  ok   " if cond else "  FAIL ") + what)
+		if not cond: fails.append(what)
+	settings.auto_next = true
+	settings.hints = {}
+	hud.show_overlay(null)
+	_new_game("normal")
+	await get_tree().create_timer(1.0).timeout
+	chk.call(int(m.p.level) == 2 and int(m.p.gold) == 8, "быстрый старт: уровень 2, 8 золота")
+	chk.call(not hud.hand_chip.is_visible_in_tree() and not hud.trait_chips.is_visible_in_tree(), "вверху нет повторов руки и стихий")
+	chk.call(not hud.btn_sound.is_visible_in_tree() and not hud.lbl_odds.is_visible_in_tree(), "нет кнопки «Звук» и строки шансов")
+	chk.call(hud.econ_box.tooltip_text.contains("Шансы"), "шансы — в подсказке уровня")
+	# закупка как у ИИ
+	Ai.take_turn(m.p, m.round_n, "normal", m.rng)
+	_sync_all(false)
+	while CardFaces._busy: await get_tree().process_frame
+	await get_tree().create_timer(0.6).timeout
+	var brief := false
+	for k in CardFaces._cache: if String(k).ends_with("b"): brief = true
+	chk.call(brief, "карты на столе — короткие лица (крупное название способности)")
+	shot.call("1_shop")
+	# меню
+	_on_act("pause", null)
+	await get_tree().process_frame
+	chk.call(_pause_open(), "«Меню» открывает паузу")
+	shot.call("2_pause")
+	var snd0: bool = sound_on
+	var mus0: bool = Sfx.music_on
+	for i in 3:
+		_on_act("sound", null)
+		await get_tree().process_frame
+	chk.call(_pause_open() and sound_on == snd0, "звук переключается по кругу, меню остаётся открытым")
+	if Sfx.music_on != mus0: _on_act("sound", null); _on_act("sound", null); _on_act("sound", null)
+	_show_settings()
+	await get_tree().process_frame
+	var back_ok := false
+	for c in hud.overlay_panel.get_children():
+		for b in c.find_children("*", "Button", true, false):
+			if (b as Button).text == "Готово":
+				for con in (b as Button).pressed.get_connections(): pass
+				back_ok = true
+	chk.call(back_ok, "настройки открываются из меню")
+	_on_act("close", null)
+	await get_tree().process_frame
+	chk.call(not hud.overlay.visible, "«Продолжить» закрывает меню")
+	# бой 1: заставка рук, встряска, итог с отсчётом
+	var max_shake := 0.0
+	_fight()
+	await get_tree().create_timer(0.5).timeout
+	shot.call("3_banner")
+	chk.call(hud.banner.text.contains("⚔"), "перед боем — «рука ⚔ рука»: %s" % hud.banner.text)
+	var t0 := Time.get_ticks_msec()
+	while in_battle and Time.get_ticks_msec() - t0 < 90000:
+		max_shake = maxf(max_shake, table.shake_amount())
+		await get_tree().process_frame
+	print("  встряска стола в бою: %.3f" % max_shake)
+	await get_tree().create_timer(0.3).timeout
+	var nb_text := ""
+	for c in hud.overlay_panel.get_children():
+		for b in c.find_children("*", "Button", true, false):
+			if (b as Button).text.begins_with("Следующий раунд"): nb_text = (b as Button).text
+	chk.call(nb_text.contains("("), "на кнопке итогов идёт отсчёт: %s" % nb_text)
+	shot.call("4_result")
+	var hp_after: int = int(m.p.hp)
+	chk.call(int(hud._hp_prev.me) == hp_after, "ОЗ в верхней полосе обновлены")
+	await get_tree().create_timer(float(AUTO_NEXT) + 1.0).timeout
+	chk.call(m.round_n == 2 and m.phase == "shop" and not hud.overlay.visible, "итоги закрылись сами, раунд 2")
+	# раунд 2 — быстро; на 3-м — Перекрёсток
+	skip_battle = true
+	_fight()
+	await get_tree().process_frame
+	skip_battle = true
+	t0 = Time.get_ticks_msec()
+	while (in_battle or m.phase != "shop" or m.round_n != 3) and Time.get_ticks_msec() - t0 < 30000:
+		if hud.overlay.visible and m.phase == "result" and not m.pending_reward.is_empty():
+			m.choose_reward(0); hud.show_overlay(null); _next_round()
+		await get_tree().process_frame
+	await get_tree().create_timer(0.5).timeout
+	chk.call(m.round_n == 3 and m.reward_source == "event" and hud.overlay.visible, "раунд 3: открыт «Перекрёсток»")
+	shot.call("5_event")
+	hud.show_overlay(null)
+	_fight()
+	await get_tree().process_frame
+	chk.call(not in_battle and m.phase == "shop" and hud.overlay.visible, "пока подарок не выбран, бой не начинается")
+	var has_menu := false
+	for c in hud.overlay_panel.get_children():
+		for bb in c.find_children("*", "Button", true, false):
+			if (bb as Button).text == "Меню": has_menu = true
+	chk.call(has_menu, "в окне «Перекрёстка» есть «Меню»")
+	_on_act("pause", null)
+	await get_tree().process_frame
+	chk.call(_pause_open(), "меню открывается поверх «Перекрёстка»")
+	_on_act("close", null)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	chk.call(hud.overlay.visible and not _pause_open() and not m.pending_reward.is_empty(), "«Продолжить» возвращает к выбору подарка")
+	var pick: Button = null
+	for c in hud.overlay_panel.get_children():
+		for b in c.find_children("*", "Button", true, false):
+			if pick == null and (b as Button).custom_minimum_size.x >= 200: pick = b
+	chk.call(pick != null, "есть карточки подарков")
+	if pick:
+		var gold0 := int(m.p.gold)
+		pick.pressed.emit()
+		pick.pressed.emit()   # двойное нажатие не должно ничего сломать
+		await get_tree().process_frame
+		chk.call(m.pending_reward.is_empty() and not hud.overlay.visible and m.round_n == 3 and m.phase == "shop", "подарок выбран, раунд 3 продолжается в магазине (золото %d → %d)" % [gold0, int(m.p.gold)])
+	chk.call(int((settings.hints as Dictionary).get("battle", 0)) <= HINT_ROUNDS, "длинная подсказка боя — не больше %d раз" % HINT_ROUNDS)
+	print("V26TEST ", "OK" if fails.is_empty() else "FAIL " + str(fails))
+	get_tree().quit()
+
 ## Автотест 2.5.0: всё продано и золота нет — «В бой!» всё равно запускает бой (поражение), игра не застревает.
 func _emptyfight() -> void:
 	hud.show_overlay(null)
@@ -405,6 +536,10 @@ func _uitest() -> void:
 	var w: AudioStreamWAV = Sfx._stream("stone")
 	print("stone sound: ", w.get_length(), " s, ", w.data.size(), " bytes")
 	var mp: AudioStreamPlayer = Sfx._music[Sfx._music_cur]
+	if mp.stream == null:
+		print("music: выключена в настройках — проверка музыки пропущена")
+		get_tree().quit()
+		return
 	var p0 := mp.get_playback_position()
 	await get_tree().create_timer(1.0).timeout
 	print("music: ", Sfx._music_name, " playing=", mp.playing, " pos ", snappedf(p0, 0.01), " -> ", snappedf(mp.get_playback_position(), 0.01), " len ", snappedf(mp.stream.get_length(), 0.1), " vol ", snappedf(mp.volume_db, 0.1), " loop=", (mp.stream as AudioStreamOggVorbis).loop)
@@ -464,6 +599,7 @@ func _dev_args() -> void:
 		elif a == "--elemtest": _elemtest()
 		elif a == "--emptyfight": _emptyfight()
 		elif a == "--litetest": _litetest()
+		elif a == "--v26test": _v26test(args)
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)
@@ -550,7 +686,7 @@ func _sync_cards(animate := true, spawn_from := Vector3.INF) -> void:
 	for k in want:
 		var w: Dictionary = want[k]
 		var u: Dictionary = w.u
-		var tex := CardFaces.face(u.id, int(u.star), u.get("items", []), u.get("fed"), false)
+		var tex := CardFaces.face(u.id, int(u.star), u.get("items", []), u.get("fed"), false, true)
 		var c: Card3D = cards.get(k)
 		if c == null:
 			c = Card3D.new()
@@ -711,7 +847,7 @@ func _update_hand_view(board: Array, my_hand: String) -> void:
 func _step_hint() -> String:
 	if in_battle:
 		if targeting: return "Выберите цель для заклинания."
-		return "Бой идёт сам. Можно разыграть до 2 заклинаний из руки магии."
+		return _hint_once("battle", "Бой идёт сам. Можно разыграть до 2 заклинаний из руки магии.")
 	if not feed_state.is_empty():
 		return "Жертвоприношение: выберите карту, которую скормить. Esc или правый клик — отмена."
 	if hand_sel >= 0:
@@ -726,13 +862,34 @@ func _step_hint() -> String:
 	if Rules.board_count(p) == 0:
 		return "Перетащите героя со скамьи на линию боя."
 	if m.can_allin():
-		return "Вы отстаёте: доступен «Ва-банк». Победа — соперник теряет вдвое больше, поражение — вы в 1,5 раза больше."
+		var t := _hint_once("allin", "Вы отстаёте: доступен «Ва-банк». Победа — соперник теряет вдвое больше, поражение — вы в 1,5 раза больше.")
+		if t != "": return t
 	for e in _side_units(p):
 		if int(e.u.star) >= 2 and not m.feed_targets(int(e.u.uid)).is_empty():
-			return "Можно принести жертву: правый клик по герою, затем карта ★★ той же стихии — герой получит 15% её силы."
+			var t := _hint_once("feed", "Можно принести жертву: правый клик по герою, затем карта ★★ той же стихии — герой получит 15% её силы.")
+			if t != "": return t
+			break
 	if Rules.board_count(p) < Rules.cap_of(int(p.level)) and _side_units(p).size() > Rules.board_count(p):
 		return "На поле есть место: поставьте ещё героя со скамьи."
 	return ""
+
+## Длинная подсказка показывается только в первых HINT_ROUNDS раундах, где она нужна (за всё время, хранится в настройках).
+const HINT_ROUNDS := 2
+var _hint_rounds := {}
+
+func _hint_once(key: String, text: String) -> String:
+	var rk := "%s@%d@%d" % [key, m.round_n, m.get_instance_id()]
+	if _hint_rounds.has(rk):
+		return text
+	var h: Dictionary = settings.hints if settings.get("hints") is Dictionary else {}
+	var seen: int = int(h.get(key, 0))
+	if seen >= HINT_ROUNDS:
+		return ""
+	_hint_rounds[rk] = true
+	h[key] = seen + 1
+	settings.hints = h
+	_save_settings()
+	return text
 
 func _update_slots() -> void:
 	var cap := Rules.cap_of(int(m.p.level))
@@ -840,6 +997,8 @@ func _on_act(name: String, arg: Variant) -> void:
 				Sfx.set_music_enabled(true)
 				hud.btn_sound.text = "Звук"
 			_save_settings()
+			if _pause_open():
+				_show_pause()
 		"rules":
 			_show_rules()
 		"codex":
@@ -863,8 +1022,13 @@ func _on_act(name: String, arg: Variant) -> void:
 		"toggle_lite":
 			settings.lite = 0 if is_lite() else 1
 			_save_settings(); _apply_settings(); _show_settings()
+		"toggle_auto":
+			settings.auto_next = not bool(settings.auto_next)
+			_save_settings(); _show_settings()
 		"menu":
 			_show_start()
+		"pause":
+			_show_pause()
 		"start":
 			hud.show_overlay(null)
 			_new_game(arg)
@@ -873,6 +1037,7 @@ func _on_act(name: String, arg: Variant) -> void:
 			_load_game()
 		"close":
 			hud.show_overlay(null)
+			_show_event()   # из меню во время «Перекрёстка» — обратно к выбору подарка
 		"next":
 			hud.show_overlay(null)
 			_next_round()
@@ -1164,6 +1329,9 @@ func _fight() -> void:
 	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
 		hud.toast("Поставьте хотя бы одного героя на линию", "bad")
 		return
+	if not m.pending_reward.is_empty():
+		_show_event()
+		return
 	if not feed_state.is_empty():
 		_end_feed()
 	var b := m.start_battle()
@@ -1210,6 +1378,9 @@ func _play_battle(b, my_tag: String, step_source: Callable = Callable()) -> void
 		hud.show_banner(_enemy_name(), Color("e8b86a")); await _wait(1.4)
 	if m.p.allin:
 		hud.show_banner("Вы идёте ва-банк!", Color("e06a5a")); await _wait(1.2)
+	if _boss_slot < 0 and b and not skip_battle:
+		# 2.6.0: перед боем — чья рука против чьей
+		hud.show_banner("%s  ⚔  %s" % [my_hand, their_hand], Color("f3cf73")); await _wait(1.1)
 	_refresh_hud()
 	while not b.over():
 		var evs: Array = step_source.call() if step_source.is_valid() else b.step()
@@ -1340,6 +1511,9 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 					if anim:
 						t.shake(0.06 if not e.crit else 0.12)
 						fx.hit(t.global_position, el, bool(e.crit), String(e.kind))
+						var mh := _max_hp(b, int(e.tgt))
+						if bool(e.crit) or (mh > 1 and int(e.dmg) * 4 >= mh):
+							table.shake(0.07 if bool(e.crit) else 0.05)
 					var snd: String = "crit" if e.crit else ("poison" if e.kind == "poison" else "hit_" + String({"S": "ice", "H": "fire", "D": "light", "C": "nature"}.get(el, "neutral")))
 					Sfx.play(snd)
 					var txt := "-%d" % int(e.dmg) if int(e.dmg) > 0 else ("щит" if int(e.absorbed) > 0 else "0")
@@ -1354,6 +1528,7 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 					Sfx.play("soul")
 					if anim:
 						fx.death(c.global_position, Fx.elem_of_hero(c.key))
+						table.shake(0.04)
 					await _wait(0.25)
 			"heal":
 				if c and int(e.amount) > 0:
@@ -1406,7 +1581,7 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 				var su := {"uid": int(e.uid), "id": String(e.id), "star": int(e.star), "items": [], "fed": null}
 				var nc := Card3D.new()
 				table.add_child(nc)
-				nc.setup("hero", su.id, CardFaces.face(su.id, su.star, [], null, false), su.uid, "p" if e.side == my_tag else "e")
+				nc.setup("hero", su.id, CardFaces.face(su.id, su.star, [], null, false, true), su.uid, "p" if e.side == my_tag else "e")
 				nc.position = pos
 				nc.home_pos = pos
 				nc.set_meta("u", su)
@@ -1500,7 +1675,11 @@ func _after_battle_net(r: Dictionary) -> void:
 			row.add_child(_reward_card(i, m.pending_reward[i]))
 		v.add_child(row)
 	else:
-		v.add_child(_button("Следующий раунд", "net_next", null, "GoldButton"))
+		var nb := _button("Следующий раунд", "net_next", null, "GoldButton")
+		v.add_child(nb)
+		hud.show_overlay(v, false)
+		_countdown(nb, "Следующий раунд", "net_next")
+		return
 	hud.show_overlay(v, false)
 
 func _next_round() -> void:
@@ -1521,9 +1700,10 @@ func _next_round() -> void:
 	if m.level_up:
 		hud.toast("Уровень %d: на поле до %d карт" % [m.p.level, Rules.cap_of(int(m.p.level))], "good")
 	_save()
+	_show_event()
 
 # =================== партия, сохранение ===================
-var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1}
+var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1, "auto_next": true, "hints": {}}
 
 ## Телефон или планшет (приложение или браузер на телефоне).
 static func is_phone() -> bool:
@@ -1536,6 +1716,8 @@ func is_lite() -> bool:
 var tutorial: Node = null
 
 func _save_settings() -> void:
+	if not OS.get_cmdline_user_args().is_empty():
+		return   # автотесты и запуск с параметрами разработчика не трогают настройки игрока (подсказки, звук)
 	settings.sound = sound_on
 	settings.music = Sfx.music_on
 	var f := FileAccess.open("user://settings.json", FileAccess.WRITE)
@@ -1573,6 +1755,7 @@ func _load_settings() -> void:
 		hud.btn_sound.text = "Без звука" if not sound_on else ("Звук" if Sfx.music_on else "Без музыки")
 
 func _new_game(diff: String) -> void:
+	hud.reset_hp()
 	Sfx.music("game")
 	for k in cards:
 		cards[k].queue_free()
@@ -1598,6 +1781,7 @@ func _has_save() -> Dictionary:
 	return j if j is Dictionary and j.get("phase", "") == "shop" else {}
 
 func _load_game() -> void:
+	hud.reset_hp()
 	Sfx.music("game")
 	var d := _has_save()
 	for k in cards:
@@ -1608,6 +1792,7 @@ func _load_game() -> void:
 		m.new_game("normal")
 	m.extras = true
 	_sync_all()
+	_show_event()
 
 # =================== оверлеи ===================
 func _vbox(sep := 12) -> VBoxContainer:
@@ -1706,7 +1891,11 @@ const RULES_TEXT := """Магазин. Каждый раунд приносит 
 
 Поле — это ваша рука. До 5 героев на линиях. Пара, две пары, тройка, стрит, флеш, фулл-хаус, каре (только с Джокером) и стрит-флеш усиливают весь отряд. Комбинацию собирают только разные герои: копии одного считаются одной картой.
 
-Стихии — союзы. 2 или 4 разных героя одной стихии: Лёд — криты, Огонь — отряд лечится каждый ход, Свет — щит на старте боя, Природа — больше ОЗ. Стихия, чей союз действует на ваш отряд, горит на эмблеме в центре арены и на борту стола (4 героя — ярче).
+Стихии — союзы. 2 или 4 разных героя одной стихии: Лёд — криты, Огонь — отряд лечится каждый ход, Свет — щит на старте боя, Природа — больше ОЗ. Стихия, чей союз действует на ваш отряд, горит на эмблеме в центре арены и на борту стола (4 героя — ярче). Подробно о союзах — кнопка «Сведения» вверху.
+
+Быстрый старт. Партия начинается сразу с уровня 2 (3 героя на поле) и 8 золота.
+
+Перекрёсток. В начале раундов 3, 8, 13 и далее каждые 5 — выбор одного из трёх бесплатных подарков: герой ★ из таверны (если можно — тот, что улучшит покерную руку), карта магии, +4 опыта или +4 золота.
 
 Скамья — 7 мест: держите там копии героев, чтобы слить их в ★★ и ★★★. Витрина иногда подбрасывает героя, которого не хватает до стрита, флеша, фулл-хауса или стрит-флеша.
 
@@ -1783,7 +1972,11 @@ func _show_settings() -> void:
 	var lb := _button("Облегчённая графика (если игра тормозит): %s" % ("вкл." if is_lite() else "выкл."), "toggle_lite", null, "BlueButton" if is_lite() else "")
 	lb.tooltip_text = "Без теней, тумана и сглаживания, карты в меньшем разрешении. На телефоне включена сама."
 	v.add_child(lb)
-	v.add_child(_button("Готово", "menu", null, "GoldButton"))
+	var an := _button("Итоги раунда закрываются сами: %s" % ("вкл." if bool(settings.auto_next) else "выкл."), "toggle_auto", null, "BlueButton" if bool(settings.auto_next) else "")
+	an.tooltip_text = "Окно «Победа/Поражение» само переходит к следующему раунду через %d секунды. Нажать «Следующий раунд» можно и раньше." % AUTO_NEXT
+	v.add_child(an)
+	var in_game: bool = (net_game != null and net_game.view == "play") or (m.phase != "over" and (m.round_n > 1 or not Rules.all_units(m.p).is_empty()))
+	v.add_child(_button("Готово", "pause" if in_game else "menu", null, "GoldButton"))
 	hud.show_overlay(v)
 
 ## Справочник: все легенды (способности по ★) и Стражи арены (раунды, свита, ярость).
@@ -1874,8 +2067,66 @@ func _show_result(res: Dictionary) -> void:
 			row.add_child(_reward_card(i, m.pending_reward[i]))
 		v.add_child(row)
 	else:
-		v.add_child(_button("Следующий раунд", "next", null, "GoldButton"))
+		var nb := _button("Следующий раунд", "next", null, "GoldButton")
+		v.add_child(nb)
+		hud.show_overlay(v, false)
+		_countdown(nb, "Следующий раунд", "next")
+		return
 	hud.show_overlay(v, false)
+
+## 2.6.0: окно итогов закрывается само через AUTO_NEXT с (если не выключено в настройках). Нажать можно и раньше.
+const AUTO_NEXT := 4
+
+func _countdown(b: Button, text: String, act: String) -> void:
+	if not bool(settings.get("auto_next", true)) or auto_fast:
+		return
+	for i in range(AUTO_NEXT, 0, -1):
+		if not is_instance_valid(b) or not b.is_visible_in_tree():
+			return
+		b.text = "%s (%d)" % [text, i]
+		await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(b) and b.is_visible_in_tree():
+		_on_act(act, null)
+
+## Меню во время партии (вместо кнопок «Звук» и «Правила» в верхней полосе).
+func _show_pause() -> void:
+	var v := _vbox(10)
+	v.set_meta("pause", true)
+	v.add_child(_ink("Меню", 38, "TitleLabel"))
+	v.add_child(_button("Продолжить", "close", null, "GoldButton"))
+	var snd := "Звук: всё включено" if sound_on and Sfx.music_on else ("Звук: без музыки" if sound_on else "Звук: выключен")
+	v.add_child(_button(snd, "sound"))
+	v.add_child(_button("Правила", "rules"))
+	v.add_child(_button("Настройки", "settings"))
+	v.add_child(_button("Главное меню", "menu"))
+	hud.show_overlay(v)
+
+func _pause_open() -> bool:
+	if not hud.overlay.visible:
+		return false
+	for c in hud.overlay_panel.get_children():
+		if not c.is_queued_for_deletion() and c.has_meta("pause"):
+			return true
+	return false
+
+## «Перекрёсток» (2.6.0): в начале раундов 3, 8, 13… — выбрать один из трёх бесплатных бонусов.
+func _show_event() -> void:
+	if m.pending_reward.is_empty() or m.reward_source != "event" or m.phase != "shop":
+		return
+	var v := _vbox(10)
+	v.add_child(_ink("Перекрёсток", 40, "TitleLabel"))
+	var head := HBoxContainer.new()
+	var sub := _ink("Раунд %d. Выберите один подарок — бесплатно." % m.round_n, 19)
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sub)
+	head.add_child(_button("Меню", "pause"))
+	v.add_child(head)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	for i in m.pending_reward.size():
+		row.add_child(_reward_card(i, m.pending_reward[i]))
+	v.add_child(row)
+	hud.show_overlay(v, true)
 
 func _reward_card(i: int, o: Dictionary) -> Control:
 	var b := Button.new()
@@ -1891,6 +2142,7 @@ func _reward_card(i: int, o: Dictionary) -> Control:
 	match String(o.type):
 		"legend", "hero": tex = CardFaces.face(String(o.id), int(o.get("star", 1)))
 		"magic": tex = CardFaces.magic_face(String(o["keys"][0]), m.round_n)
+		"xp": tex = UiTheme.icon("xp")
 		_: tex = UiTheme.icon("coin")
 	var tr := TextureRect.new()
 	tr.texture = tex
@@ -1917,12 +2169,20 @@ func _reward_card(i: int, o: Dictionary) -> Control:
 	vb.add_child(tr); vb.add_child(t); vb.add_child(d)
 	b.add_child(vb)
 	b.pressed.connect(func():
+		if m.pending_reward.is_empty():
+			return   # второе нажатие в том же кадре
 		Sfx.play("stone")
+		var src: String = m.reward_source
 		var r := m.choose_reward(i)
 		if r.get("ok", false):
 			hud.toast("Награда: %s" % String(o.title), "good")
+			if bool(r.get("level_up", false)):
+				hud.toast("Уровень %d: на поле до %d карт" % [m.p.level, Rules.cap_of(int(m.p.level))], "good")
 			_sync_all(true)
 		hud.show_overlay(null)
+		if src == "event" and m.phase == "shop":
+			_save()
+			return
 		_next_round())
 	return b
 

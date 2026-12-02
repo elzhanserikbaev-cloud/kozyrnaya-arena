@@ -81,9 +81,11 @@ func fed_key(fed) -> String:
 
 ## Лицо героя. items — ключи магии, fed — {atk,hp,n} или null.
 ## named=false — без имени на ленте: его рисует поверх сама карта (3D-подпись или подпись кнопки), чтобы не было двойного текста.
-func face(id: String, star: int, items: Array = [], fed = null, named := true) -> Texture2D:
-	var key := "h|%s|%d|%s|%s|%s" % [id, star, ",".join(items), fed_key(fed), "n" if named else "-"]
-	return _job(key, func(root: Control): _build_hero(root, id, star, items, fed, named))
+## brief=true (2.6.0) — для карт на столе: вместо мелкого описания крупно только название способности
+## (полное описание — в увеличенной карте при наведении).
+func face(id: String, star: int, items: Array = [], fed = null, named := true, brief := false) -> Texture2D:
+	var key := "h|%s|%d|%s|%s|%s%s" % [id, star, ",".join(items), fed_key(fed), "n" if named else "-", "b" if brief else ""]
+	return _job(key, func(root: Control): _build_hero(root, id, star, items, fed, named, brief))
 
 func magic_face(k: String, power_round: int = 1, named := true) -> Texture2D:
 	var key := "m|%s|%d|%s" % [k, power_round if Data.MAGIC[k].k == "spell" else 0, "n" if named else "-"]
@@ -206,7 +208,7 @@ func _fit_size(text: String, font: Font, w: float, h: float, hi: int, lo: int) -
 func _centered(root: Control, text: String, c: Vector2, font: Font, size: int, col: Color, outline := 8) -> void:
 	_label(root, text, Rect2(c - Vector2(70, 40), Vector2(140, 80)), font, size, col, HORIZONTAL_ALIGNMENT_CENTER, outline)
 
-func _build_hero(root: Control, id: String, star: int, items: Array, fed, named := true) -> void:
+func _build_hero(root: Control, id: String, star: int, items: Array, fed, named := true, brief := false) -> void:
 	var d: Dictionary = Data.HEROES[id]
 	var el: String = ELEM[d.s]
 	var su: Dictionary = Data.SUITS[d.s]
@@ -242,6 +244,14 @@ func _build_hero(root: Control, id: String, star: int, items: Array, fed, named 
 		_ribbon_name(root, String(d.n))
 	# пергамент: название способности и её действие — крупно, размер подбирается под место
 	var t := TEXT_RECT
+	if brief:
+		var an: String = String(d.ab.n)
+		var ar := Rect2(t.position + Vector2(0, 14), t.size - Vector2(0, 40))
+		var al := _label(root, an, ar, f_title, _fit_size(an, f_title, ar.size.x, ar.size.y, 60, 34), Color("5a1f12"),
+			HORIZONTAL_ALIGNMENT_CENTER, 0, Color(0, 0, 0, 0), false, 2)
+		al.remove_theme_color_override("font_shadow_color")
+		_centered(root, str(d.mm), MANA_C, f_bold, 36, Color("eef4ff"), 12)
+		return
 	_label(root, d.ab.n, Rect2(t.position - Vector2(0, 4), Vector2(t.size.x, 42)), f_title, 36, Color("5a1f12"), HORIZONTAL_ALIGNMENT_CENTER, 0)
 	var dtext: String = Data.ab_desc(id, star, fed)
 	var drect := Rect2(t.position + Vector2(0, 38), t.size - Vector2(0, 38))

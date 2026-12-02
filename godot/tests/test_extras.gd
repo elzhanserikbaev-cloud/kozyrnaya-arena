@@ -32,6 +32,7 @@ func _init() -> void:
 	test_determinism()
 	test_simulation()
 	test_v25()
+	test_v26()
 	print("\n%d проверок, ошибок: %d (%.1f с)" % [checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if fails > 0 else 0)
 
@@ -615,3 +616,106 @@ func test_v25() -> void:
 	var s3: Dictionary = Rules.new_side()
 	s3["board"][0] = U("sellsword"); s3["board"][1] = U("crossbow")
 	ok(Rules.draw_ids(s3, D.ODDS[4]).is_empty(), "меньше 4 героев — без подсказок")
+
+func test_v26() -> void:
+	section("2.6.0")
+	# быстрый старт: уровень 2 и 8 золота у обоих; в классике — по-старому
+	var m: Match = Match.new(777, true)
+	m.new_game("normal")
+	eq(int(m.p["level"]), 2, "старт: уровень 2")
+	eq(int(m.p["gold"]), 8, "старт: 8 золота")
+	eq(int(m.ai["level"]), 2, "ИИ тоже уровень 2")
+	eq(Rules.cap_of(int(m.p["level"])), 3, "на поле 3 героя")
+	var mc: Match = Match.new(777, false)
+	mc.new_game("normal")
+	eq(int(mc.p["level"]), 1, "без дополнений — уровень 1")
+	eq(int(mc.p["gold"]), 6, "без дополнений — 6 золота")
+	# раунды «Перекрёстка»
+	ok(not Match.is_event_round(1) and not Match.is_event_round(2), "раунды 1–2 без Перекрёстка")
+	ok(Match.is_event_round(3) and Match.is_event_round(8) and Match.is_event_round(13), "Перекрёсток: 3, 8, 13")
+	ok(not Match.is_event_round(5) and not Match.is_event_round(10), "в раунд Стража — нет")
+	# раунд 3: у игрока 3 подарка, ИИ выбрал сам; пока не выбрано — следующий раунд не наступит
+	var lv_ai: int = int(m.ai["level"])
+	var g_ai: int = int(m.ai["gold"])
+	for r in 2:
+		var b: Battle = m.start_battle()
+		b.run_to_end()
+		m.finish_battle(b.result())
+		if not m.pending_reward.is_empty():
+			m.choose_reward(0)
+		ok(m.next_round(), "переход к раунду %d" % (r + 2))
+	eq(m.round_n, 3, "раунд 3")
+	eq(m.reward_source, "event", "источник — Перекрёсток")
+	eq(m.pending_reward.size(), 3, "3 подарка")
+	var types: Dictionary = {}
+	for o: Dictionary in m.pending_reward:
+		types[o["type"]] = true
+		ok(o.has("title") and o.has("desc"), "у подарка есть название и описание")
+		ok(Match._offer_ok(o), "подарок корректный: %s" % str(o["type"]))
+	eq(types.size(), 3, "три разных подарка")
+	ok(m.phase == "shop", "Перекрёсток — в фазе магазина")
+	ok(m.reward_log.any(func(x): return x["side"] == "ai" and x["source"] == "event"), "ИИ взял подарок")
+	# сохранение/загрузка не теряет подарки
+	var st: Dictionary = JSON.parse_string(JSON.stringify(m.save_state()))
+	var m2: Match = Match.new(1, true)
+	ok(m2.load_state(st), "загрузка сохранения")
+	eq(m2.pending_reward.size(), 3, "после загрузки подарки на месте")
+	eq(m2.reward_source, "event", "после загрузки источник — Перекрёсток")
+	# подарок «опыт»
+	var sx: Dictionary = Rules.new_side()
+	var mx: Match = Match.new(5, true)
+	mx.new_game("normal")
+	var lv0: int = int(mx.p["level"])
+	var xp0: int = int(mx.p["xp"])
+	var rx: Dictionary = mx._apply_offer(mx.p, {"type": "xp", "amount": 4, "title": "Тренировка", "desc": ""})
+	eq(int(rx["xp"]), 4, "опыт +4")
+	ok(int(mx.p["level"]) > lv0 or int(mx.p["xp"]) == xp0 + 4, "опыт засчитан")
+	ok(Match._offer_ok({"type": "xp", "amount": 4}), "опыт — корректный подарок")
+	sx["level"] = 8
+	var mm: Match = Match.new(9, true)
+	var xp_seen := false
+	var sizes_ok := true
+	for i in 30:
+		var offs: Array = mm._gen_event_offers(sx)
+		if offs.any(func(o): return o["type"] == "xp"): xp_seen = true
+		if offs.size() != 3: sizes_ok = false
+	ok(not xp_seen, "на 8 уровне опыт не предлагают")
+	ok(sizes_ok, "всегда 3 подарка")
+	# ИИ оценивает опыт
+	var side8: Dictionary = Rules.new_side(); side8["level"] = 8
+	eq(Ai.choose_reward(side8, [{"type": "xp", "amount": 4}, {"type": "gold", "amount": 4}]), 1, "ИИ на 8 уровне берёт золото, а не опыт")
+	# много партий подряд с автоигроком: ни зависаний, ни потерянных подарков
+	var events := 0
+	var rounds := 0
+	var stuck := 0
+	var not_over := 0
+	for sd in range(1, 41):
+		var ma: Match = Match.new(sd * 7919, true)
+		ma.auto_player = true
+		ma.new_game(["easy", "normal", "hard"][sd % 3])
+		var guard := 0
+		while guard < 60:
+			guard += 1
+			if not ma.pending_reward.is_empty():
+				stuck += 1
+				ma.choose_reward(0)
+			var b2: Battle = ma.start_battle()
+			b2.run_to_end()
+			ma.finish_battle(b2.result())
+			if not ma.pending_reward.is_empty():
+				ma.choose_reward(Ai.choose_reward(ma.p, ma.pending_reward))
+			if ma.phase == "over":
+				break
+			if not ma.next_round():
+				stuck += 1
+				break
+		if ma.phase != "over":
+			not_over += 1
+		rounds += ma.round_n
+		for x: Dictionary in ma.reward_log:
+			if x["side"] == "p" and x["source"] == "event":
+				events += 1
+	eq(stuck, 0, "40 автопартий: подарки не зависают")
+	eq(not_over, 0, "40 автопартий доиграны до конца")
+	ok(events >= 40, "Перекрёсток случался (%d раз)" % events)
+	print("   40 автопартий: в среднем %.1f раунда, Перекрёстков у игрока: %d" % [float(rounds) / 40.0, events])

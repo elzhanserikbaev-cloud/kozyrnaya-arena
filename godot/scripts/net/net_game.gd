@@ -9,6 +9,7 @@ const PROTO := 2   # 2: Стражи арены, легенды и наград�
 const MAX_PLAYERS := 8
 const ACK_TIMEOUT := 8.0
 const SUBMIT_TIMEOUT := 120.0
+var submit_timeout := SUBMIT_TIMEOUT
 ## Быстрая игра: ведущий ждёт до QUICK_WAIT с или пока не соберётся QUICK_START_HUMANS людей,
 ## потом добирает ботов до QUICK_FILL игроков и начинает.
 const QUICK_WAIT := 40.0
@@ -46,6 +47,8 @@ var _plan_round := 0                #   чтобы в магазине кажд�
 
 func setup(g: Node) -> void:
 	game = g
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--submit-timeout="): submit_timeout = float(a.substr(17))   # для автотестов
 	name = "NetGame"
 	Net.connected.connect(_on_connected)
 	Net.connection_failed.connect(_on_failed)
@@ -375,7 +378,11 @@ func _host_add_bot() -> void:
 	var id := _next_bot
 	_next_bot -= 1
 	H[id] = _new_player(id, names[(-id - 1) % names.size()] + " (бот)", true)
-	H[id].side.gold = 6
+	if not Rules.classic:
+		H[id].side.gold = Match.START_GOLD_FAST     # 2.6.0: быстрый старт, как у людей
+		Rules.add_xp(H[id].side, int(Data.XPNEED[1]))
+	else:
+		H[id].side.gold = 6
 	_broadcast_lobby()
 
 func _host_remove_bot() -> void:
@@ -452,6 +459,7 @@ func _c_start() -> void:
 	for k in game.cards:
 		game.cards[k].queue_free()
 	game.cards.clear()
+	game.hud.reset_hp()
 	var m := Match.new(-1, true)   # Стражи, легенды и награды — как в одиночной игре
 	m.new_game("normal")
 	m.p.name = _nm()
@@ -543,6 +551,8 @@ func ready_for_battle() -> void:
 		return
 	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
 		game.hud.toast("Поставьте хотя бы одного героя на линию", "bad"); return
+	if not m.pending_reward.is_empty():
+		game._show_event(); return
 	if not game.feed_state.is_empty():
 		game._end_feed()
 	waiting = true
@@ -556,6 +566,12 @@ func ready_for_battle() -> void:
 func _c_battle_begin(info: Dictionary) -> void:
 	waiting = false
 	var m: Match = game.m
+	if not m.pending_reward.is_empty() and m.reward_source == "event":
+		# ведущий начал бой по таймауту, а подарок «Перекрёстка» не выбран — выбираем за игрока, чтобы не застрять
+		var ch: Dictionary = m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
+		game.hud.show_overlay(null)
+		game.hud.toast("Перекрёсток: выбрано за вас — %s" % String(ch.get("offer", {}).get("title", "")), "good")
+		game._sync_all(false)
 	m.phase = "battle"
 	opp = info.opp
 	m.ai.board = Rules.clean_board(info.opp.board)
@@ -642,6 +658,7 @@ func next_round() -> void:
 	_take_next()
 	_sync_rivals()
 	game._sync_all()
+	game._show_event()
 	if m.free_roll > 0:
 		game.hud.toast("После поражения: первое обновление магазина бесплатно", "good")
 	if not m.income.is_empty():
@@ -674,7 +691,7 @@ func _h_submit(from: int, snap: Dictionary) -> void:
 	p.snap = snap
 	p.submitted = true
 	if _submit_deadline == 0.0:
-		_submit_deadline = Time.get_ticks_msec() / 1000.0 + SUBMIT_TIMEOUT
+		_submit_deadline = Time.get_ticks_msec() / 1000.0 + submit_timeout
 	_check_all_submitted()
 
 func _check_all_submitted() -> void:
@@ -694,6 +711,8 @@ func _bot_turn(p: Dictionary) -> void:
 		var inc := Rules.income(s, 0)
 		s.gold = int(s.gold) + int(inc.gold)
 		Rules.add_xp(s, 2)
+	if Match.is_event_round(h_round) and not Rules.classic:
+		_bot_event(p)
 	Ai.take_turn(s, h_round, "normal", _rng)
 	Ai.magic(s, h_round, "normal", _rng)
 	var spells: Array = (s.hand as Array).filter(func(k): return Data.MAGIC[k].k == "spell")
@@ -826,6 +845,14 @@ func _apply_monster(bt: Dictionary, res: Dictionary, results: Dictionary) -> voi
 		me.side.hp = me.hp
 	results[me.id] = {"outcome": outcome, "dmg_p": dmg, "dmg_e": 0, "notes": notes, "gold": 0, "card": "",
 		"opp_name": mi.title, "opp_id": 0, "monster": true, "monster_name": mi.name}
+
+## «Перекрёсток» боту (2.6.0): те же три подарка, что у людей.
+func _bot_event(me: Dictionary) -> void:
+	if _rm == null:
+		_rm = Match.new(_rng.next_seed(), true)
+	var offers: Array = _rm._gen_event_offers(me.side)
+	if not offers.is_empty():
+		_rm._apply_offer(me.side, offers[Ai.choose_reward(me.side, offers)])
 
 ## Награда боту: те же три оффера, что у игрока; бот выбирает как ИИ одиночной игры.
 func _bot_reward(me: Dictionary, from_monster: bool, streak: int = 3) -> void:

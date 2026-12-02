@@ -329,7 +329,25 @@ func set_elements(lv: Dictionary) -> void:
 func element_glow(s: String) -> float:
 	return float(elems[s].k) if elems.has(s) else 0.0
 
+## Встряска стола от сильного удара (2.6.0): камера чуть дрожит и успокаивается.
+var _shake := 0.0
+var _cam_off := Vector2.ZERO
+
+func shake(a: float) -> void:
+	_shake = maxf(_shake, a)
+
+func shake_amount() -> float:
+	return _shake
+
 func _process(delta: float) -> void:
+	if camera and _shake > 0.0:
+		_shake = move_toward(_shake, 0.0, delta * 0.4)
+		if _shake <= 0.0:
+			camera.h_offset = _cam_off.x
+			camera.v_offset = _cam_off.y
+		else:
+			camera.h_offset = _cam_off.x + randf_range(-1.0, 1.0) * _shake
+			camera.v_offset = _cam_off.y + randf_range(-1.0, 1.0) * _shake
 	for s: String in elems:
 		var e: Dictionary = elems[s]
 		var lv: int = e.lv
@@ -430,6 +448,7 @@ func _frame() -> void:
 	var half_h := tan(deg_to_rad(camera.fov * 0.5)) * cam_dist
 	camera.h_offset = -cx * 2.0 * half_h * a
 	camera.v_offset = cy * 2.0 * half_h
+	_cam_off = Vector2(camera.h_offset, camera.v_offset)
 
 func _update_camera() -> void:
 	var off := Vector3(sin(cam_yaw) * sin(cam_pitch), cos(cam_pitch), cos(cam_yaw) * sin(cam_pitch)) * cam_dist

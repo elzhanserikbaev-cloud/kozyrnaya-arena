@@ -196,6 +196,8 @@ static func choose_reward(side: Dictionary, offers: Array) -> int:
 				sc = ((60.0 if int(o.get("star", 2)) >= 2 else 35.0) + 25.0 * same) if (bench_free or same >= 2) else 8.0
 			"gold":
 				sc = 45.0 if int(side["gold"]) < 20 else 30.0
+			"xp":
+				sc = 38.0 if int(side["level"]) < 8 else 0.0
 			"magic":
 				sc = 40.0 if hand_n <= 3 else 12.0
 		if sc > best_sc:

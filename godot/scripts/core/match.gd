@@ -82,6 +82,10 @@ func begin_round(first: bool = false) -> void:
 		var is_ai: bool = pair[1]
 		if first:
 			side["gold"] = 6
+			if fast_start():
+				# 2.6.0: быстрее начало — сразу уровень 2 (3 героя на поле) и 8 золота
+				side["gold"] = START_GOLD_FAST
+				Rules.add_xp(side, int(D.XPNEED[1]))
 			continue
 		var inc: Dictionary = Rules.income(side, int(D.AIBONUS[diff]) if is_ai else 0)
 		var lv: int = side["level"]
@@ -100,6 +104,57 @@ func begin_round(first: bool = false) -> void:
 	battle = null
 	p["allin"] = false
 	ai["allin"] = false
+	if not first and has_events() and is_event_round(round_n):
+		_ai_take_reward(_gen_event_offers(ai), "event")
+		_offer_player(_gen_event_offers(p), "event")
+
+# ---------- 2.6.0: быстрый старт и «Перекрёсток» (только дополнения, не классика) ----------
+const START_GOLD_FAST := 8
+
+func fast_start() -> bool:
+	return extras and not Rules.classic
+
+func has_events() -> bool:
+	return extras and not Rules.classic
+
+## Раунды «Перекрёстка»: 3, 8, 13, 18… — за два раунда до Стража.
+static func is_event_round(r: int) -> bool:
+	return r >= 3 and r % D.MONSTER_EVERY == 3
+
+## «Перекрёсток»: 3 небольших бонуса на выбор из 4 видов — герой ★ из таверны (по возможности тот,
+## кто улучшит покерную руку), карта магии, +4 опыта или +4 золота.
+func _gen_event_offers(side: Dictionary) -> Array:
+	var kinds: Array = ["tavern", "magic", "xp", "gold"]
+	for i in range(kinds.size() - 1, 0, -1):
+		var j: int = rng.next_int(i + 1)
+		var t: Variant = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = t
+	if int(side["level"]) >= 8:
+		kinds.erase("xp")
+	var out: Array = []
+	for k: String in kinds:
+		if out.size() >= 3:
+			break
+		match k:
+			"tavern":
+				var lv: int = int(side["level"])
+				var draws: Array = Rules.draw_ids(side, D.ODDS[lv])
+				var hid: String = draws[rng.next_int(draws.size())] if draws.size() > 0 else Rules.roll_id(lv, rng)
+				var hd: Dictionary = D.HEROES[hid]
+				var better: String = " Улучшит вашу покерную руку." if draws.has(hid) else ""
+				out.append({"type": "hero", "id": hid, "star": 1, "title": "Таверна: %s" % hd["n"],
+					"desc": "Герой ★ бесплатно. %s%s, %s. %s: %s%s%s" % [Rules.rank_label(int(hd["r"])), D.SUITS[hd["s"]]["sym"], D.SUITS[hd["s"]]["name"],
+						hd["ab"]["n"], D.ab_desc(hid, 1), better, _space_note(side, hid, 1)]})
+			"magic":
+				var k1: String = Rules.roll_magic(rng)
+				out.append({"type": "magic", "keys": [k1], "title": "Лавка мага",
+					"desc": "«%s» в руку бесплатно (если рука полна — продаётся за свою цену)." % D.MAGIC[k1]["n"]})
+			"xp":
+				out.append({"type": "xp", "amount": 4, "title": "Тренировка", "desc": "+4 опыта бесплатно — как «Опыт +4»."})
+			"gold":
+				out.append({"type": "gold", "amount": 4, "title": "Находка", "desc": "+4 золота сразу."})
+	return out
 
 func next_round() -> bool:
 	if phase != "result" or not pending_reward.is_empty():
@@ -665,6 +720,12 @@ func choose_reward(i: int) -> Dictionary:
 
 func _apply_offer(side: Dictionary, o: Dictionary) -> Dictionary:
 	match str(o["type"]):
+		"xp":
+			var lv: int = int(side["level"])
+			Rules.add_xp(side, int(o["amount"]))
+			if is_same(side, p) and int(side["level"]) > lv:
+				level_up = true
+			return {"xp": int(o["amount"]), "level_up": int(side["level"]) > lv}
 		"gold":
 			side["gold"] = int(side["gold"]) + int(o["amount"])
 			return {"gold": int(o["amount"])}
@@ -737,7 +798,7 @@ func load_state(d: Dictionary) -> bool:
 
 static func _offer_ok(o: Dictionary) -> bool:
 	match str(o.get("type", "")):
-		"gold": return o.has("amount")
+		"gold", "xp": return o.has("amount")
 		"magic":
 			if not o.get("keys") is Array:
 				return false
