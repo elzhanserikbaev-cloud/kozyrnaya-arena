@@ -42,6 +42,12 @@ var _rim: MeshInstance3D       # окантовка легенды/Стража 
 var _aura: CPUParticles3D      # редкие медленные искры вокруг карты
 
 static var _quad: QuadMesh
+static var _foil_shader: Shader
+static var _contact_mat: StandardMaterial3D
+var _foil: MeshInstance3D       # 2.7.0: «фольга» на ★★/★★★ и легендах
+var _foil_mat: ShaderMaterial
+var _foil_lv := 0
+var contact: MeshInstance3D     # 2.7.0: мягкая тень-подложка под картой (карта «стоит» на столе)
 
 func _init() -> void:
 	if _quad == null:
@@ -60,7 +66,7 @@ func setup(p_kind: String, p_key: String, tex: Texture2D, p_uid: int = -1, p_sid
 	_face_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	_face_mat.alpha_scissor_threshold = 0.5
 	_face_mat.roughness = 0.62
-	_face_mat.metallic_specular = 0.35
+	_face_mat.metallic_specular = 0.2
 	_face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	face_mi.material_override = _face_mat
 	pivot.add_child(face_mi)
@@ -118,8 +124,63 @@ func setup(p_kind: String, p_key: String, tex: Texture2D, p_uid: int = -1, p_sid
 	name_label = _stat_label(Vector2(256, 385), Color(0.9, 0.8, 0.58))   # сливочное золото (свет сцены его осветляет) — читается на любой ленте
 	name_label.font = CardFaces.f_title
 	name_label.outline_modulate = CardFaces.NAME_OUT
+	_shadow_only_face(pivot)
+	_build_contact()
 	set_tilt(true)
 	return self
+
+func _build_contact() -> void:
+	if _contact_mat == null:
+		_contact_mat = StandardMaterial3D.new()
+		_contact_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_contact_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_contact_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_contact_mat.albedo_color = Color(0, 0, 0, 0.55)
+		if ResourceLoader.exists("res://assets/fx/soft.png"):
+			_contact_mat.albedo_texture = load("res://assets/fx/soft.png")
+	contact = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(W * 1.55, H * 1.35)
+	contact.mesh = pm
+	contact.material_override = _contact_mat
+	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact.position = Vector3(0.12, 0.011, -0.35)
+	add_child(contact)
+
+## Уровень «фольги»: 0 — нет, 2 — ★★ (серебристый отлив), 3 — ★★★ и легенды (золотистый).
+func set_foil(lv: int) -> void:
+	if CardFaces.lite:
+		lv = 0
+	if lv == _foil_lv:
+		return
+	_foil_lv = lv
+	if lv <= 0:
+		if _foil:
+			_foil.visible = false
+		return
+	if _foil == null:
+		if _foil_shader == null:
+			_foil_shader = load("res://shaders/foil.gdshader")
+		_foil = MeshInstance3D.new()
+		_foil.mesh = _quad
+		_foil_mat = ShaderMaterial.new()
+		_foil_mat.shader = _foil_shader
+		_foil_mat.set_shader_parameter("phase", randf())
+		_foil.material_override = _foil_mat
+		_foil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_foil.position.z = 0.003
+		pivot.add_child(_foil)
+	_foil.visible = true
+	_foil_mat.set_shader_parameter("mask", _face_mat.albedo_texture)
+	_foil_mat.set_shader_parameter("tint", Color(1.0, 0.86, 0.55) if lv >= 3 else Color(0.92, 0.96, 1.0))
+	_foil_mat.set_shader_parameter("strength", 0.2 if lv >= 3 else 0.13)
+
+## 2.7.0: тень на сукно отбрасывает только лицо карты — рубашка, надписи, полоски и окантовки
+## повторяли ту же тень лишними проходами (заметно на слабых видеокартах).
+func _shadow_only_face(root: Node) -> void:
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		if n != face_mi:
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Особая карта: легенда — золотая окантовка и редкие золотые искры; Страж — крупнее, тёмная бронза и тлеющие угли.
 func set_rare(kind: String) -> void:
@@ -143,6 +204,7 @@ func set_rare(kind: String) -> void:
 	rm.roughness = 0.4 if kind == "legend" else 0.6
 	_rim.material_override = rm
 	_rim.position.z = -0.01
+	_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(_rim)
 	_aura = CPUParticles3D.new()
 	_aura.amount = 10 if kind == "legend" else 14
@@ -173,6 +235,7 @@ func set_rare(kind: String) -> void:
 	_aura.mesh = pm
 	_aura.color = Color(1.0, 0.84, 0.45, 0.8) if kind == "legend" else Color(0.95, 0.42, 0.2, 0.75)
 	_aura.position = Vector3(0, 0.1, 0)
+	_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_aura)
 
 ## Ярость Стража: лицо слегка краснеет, окантовка темнеет до угля.
@@ -202,6 +265,7 @@ func set_stats(atk: int, hp: int, rank := "", rank_col := Color.WHITE, star := 1
 	rank_label.text = rank
 	rank_label.modulate = rank_col
 	star_label.text = "★".repeat(star) if star > 1 else ""
+	set_foil(3 if (rare == "legend" or star >= 3) else (2 if star == 2 else 0))
 	star_label.modulate = Color("ffd45a") if star >= 3 else Color("eef3ff")
 	# имя в стиле карт: фигурный шрифт, тёплое золото; размер — по реальной ширине текста на ленте (≈ 330 px)
 	# шрифт растеризуется близко к экранному размеру (крупный pixel_size, мелкий font_size) — буквы не «мылятся»
@@ -222,6 +286,8 @@ func set_tilt(standing: bool) -> void:
 
 func set_face(tex: Texture2D) -> void:
 	_face_mat.albedo_texture = tex
+	if _foil_mat:
+		_foil_mat.set_shader_parameter("mask", tex)
 
 func set_selected(on: bool, col := Color("d8a640")) -> void:
 	plate.visible = on
@@ -388,6 +454,7 @@ func float_text(text: String, col: Color, big := false) -> void:
 	l.no_depth_test = true
 	l.render_priority = 10
 	l.outline_render_priority = 9
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	l.position = position + Vector3(randf_range(-0.25, 0.25), 1.9, 0.2)
 	get_parent().add_child(l)
 	var tw := l.create_tween().set_parallel(true)

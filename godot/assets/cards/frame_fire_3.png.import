@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/frame_fire_3.png-6b0c1d73e7dcbc788fc7c22ff45f
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

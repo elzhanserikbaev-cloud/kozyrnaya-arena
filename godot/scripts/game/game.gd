@@ -312,6 +312,9 @@ func _litetest() -> void:
 	settings.lite = 1
 	_apply_settings()
 	ok = ok and is_lite() and not table.key_light.shadow_enabled and not table.env.fog_enabled
+	# 2.7.0: в облегчённой графике нет рельефа, отражений, пыли и затемнения краёв
+	ok = ok and not table.dust.visible and not table.vignette.visible and table.env.reflected_light_source == Environment.REFLECTION_SOURCE_DISABLED
+	ok = ok and table._nmats.size() >= 3 and table._nmats.all(func(mt): return not mt.normal_enabled)
 	ok = ok and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and CardFaces._vp.size == Vector2i(CardFaces.TW / 2, CardFaces.TH / 2)
 	# карты на столе перерисовываются в новом разрешении
 	for k in cards:
@@ -337,18 +340,12 @@ func _litetest() -> void:
 	settings.lite = 0
 	_apply_settings()
 	ok = ok and not is_lite() and table.key_light.shadow_enabled and CardFaces._vp.size == Vector2i(CardFaces.TW, CardFaces.TH)
+	ok = ok and table.dust.visible and table.vignette.visible and table._nmats.all(func(mt): return mt.normal_enabled)
 	print("LITETEST cache=", cs, " faces baked in ", baked_ms, " ms, phone=", is_phone(), " ", "OK" if ok else "FAIL")
 	get_tree().quit()
 
-## Снимки для страницы на GitHub: главное меню, закупка в середине игры, разгар боя. --promoshot=папка
-func _promoshot(dir: String) -> void:
-	var save := func(n: String) -> void:
-		get_viewport().get_texture().get_image().save_png(dir + "/" + n + ".png")
-		print("PROMO " + n)
-	settings.tutorial_done = true
-	await get_tree().create_timer(2.0).timeout
-	while CardFaces._busy: await get_tree().process_frame
-	save.call("menu")
+## Готовый расклад середины партии (раунд 7, полные линии) — для снимков и замера скорости.
+func _promo_setup() -> void:
 	hud.show_overlay(null)
 	_new_game("normal")
 	await get_tree().create_timer(0.8).timeout
@@ -363,7 +360,70 @@ func _promoshot(dir: String) -> void:
 	await get_tree().create_timer(1.0).timeout
 	while CardFaces._busy: await get_tree().process_frame
 	await get_tree().create_timer(1.0).timeout
+
+## Замер скорости (окно за экраном, без вертикальной синхронизации): закупка 5 с и бой до 8 с.
+## Печатает PERF <фаза> fps=… p95=…мс draws=… objs=… vram=…МБ. --perftest
+func _perftest() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	settings.tutorial_done = true
+	if OS.get_cmdline_user_args().has("--perflite"):
+		settings.lite = 1
+		_apply_settings()
+	await _promo_setup()
+	await get_tree().create_timer(2.0).timeout   # прогрев: шейдеры и лица карт
+	print("PERF size=", get_viewport().get_visible_rect().size, " win=", DisplayServer.window_get_size())
+	await _perf_phase("shop", 5.0)
+	_fight()
+	await get_tree().create_timer(0.3).timeout
+	await _perf_phase("battle", 8.0)
+	print("PERF renderer=%s lite=%s" % [RenderingServer.get_current_rendering_method(), is_lite()])
+	get_tree().quit()
+
+func _perf_phase(name_: String, secs: float) -> void:
+	var times: Array = []
+	var draws := 0
+	var objs := 0
+	var t0 := Time.get_ticks_usec()
+	var last := t0
+	while Time.get_ticks_usec() - t0 < int(secs * 1e6):
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / 1000.0)
+		last = now
+		draws = maxi(draws, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		objs = maxi(objs, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
+	times.remove_at(0)
+	var avg := 0.0
+	for t in times: avg += t
+	avg /= maxf(1.0, times.size())
+	times.sort()
+	var p95: float = times[int(times.size() * 0.95)] if times.size() > 0 else 0.0
+	var vram := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
+	var census := {}
+	for n in get_tree().root.find_children("*", "VisualInstance3D", true, false):
+		var vi := n as VisualInstance3D
+		if vi.is_visible_in_tree():
+			census[vi.get_class()] = int(census.get(vi.get_class(), 0)) + 1
+	print("PERF census ", census, " nodes=", get_tree().get_node_count(), " proc=%.2fms" % (Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0))
+	print("PERF %s fps=%.0f avg=%.2fms p95=%.2fms draws=%d objs=%d vram=%.0fMB" % [name_, 1000.0 / maxf(0.01, avg), avg, p95, draws, objs, vram])
+
+## Снимки для страницы на GitHub: главное меню, закупка в середине игры, разгар боя. --promoshot=папка
+func _promoshot(dir: String) -> void:
+	var save := func(n: String) -> void:
+		get_viewport().get_texture().get_image().save_png(dir + "/" + n + ".png")
+		print("PROMO " + n)
+	settings.tutorial_done = true
+	await get_tree().create_timer(2.0).timeout
+	while CardFaces._busy: await get_tree().process_frame
+	save.call("menu")
+	await _promo_setup()
 	save.call("shop")
+	if OS.get_cmdline_user_args().has("--foilshots"):
+		m.p.board[0] = Rules.new_unit("reaper", 3)
+		_sync_all(false)
+		for i in 8:
+			await get_tree().create_timer(0.5).timeout
+			save.call("foil%d" % i)
 	_fight()
 	var t0 := Time.get_ticks_msec()
 	while in_battle and Time.get_ticks_msec() - t0 < 5200:
@@ -646,6 +706,7 @@ func _dev_args() -> void:
 		elif a == "--litetest": _litetest()
 		elif a == "--v26test": _v26test(args)
 		elif a.begins_with("--promoshot="): _promoshot(a.substr(12))
+		elif a == "--perftest": _perftest()
 		elif a == "--battletest": _battletest()
 		elif a == "--continue": _on_act("continue", null)
 		elif a == "--tutorial": _on_act("tutorial", null)

@@ -40,6 +40,8 @@ func _ready() -> void:
 	_build_slots()
 	_build_divider()
 	_build_elements()
+	_build_dust()
+	_build_vignette()
 	_build_camera()
 
 func _tex(p: String) -> Texture2D:
@@ -62,6 +64,19 @@ func _build_env() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.04
+	# 2.7.0: невидимое «небо» только для отражений — латунь и золото отражают тёплый свет зала, а не серую пустоту.
+	# Фон остаётся сплошным цветом; отражения считаются один раз.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("5a4a3c")
+	sky_mat.sky_horizon_color = Color("d9b98a")
+	sky_mat.ground_horizon_color = Color("6a5240")
+	sky_mat.ground_bottom_color = Color("1a1410")
+	sky_mat.sun_angle_max = 25.0
+	env.sky = Sky.new()
+	env.sky.sky_material = sky_mat
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	we.environment = env
 	add_child(we)
 	key_light = DirectionalLight3D.new()
@@ -70,7 +85,9 @@ func _build_env() -> void:
 	key_light.light_energy = 1.25
 	key_light.shadow_enabled = true
 	key_light.shadow_blur = 1.6
-	key_light.directional_shadow_max_distance = 30.0
+	# 2.7.0: стол небольшой — одна ортогональная карта теней вместо четырёх каскадов: дешевле и чётче
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	key_light.directional_shadow_max_distance = 26.0
 	key_light.shadow_opacity = 0.55
 	add_child(key_light)
 	fill_light = OmniLight3D.new()
@@ -80,11 +97,17 @@ func _build_env() -> void:
 	fill_light.omni_range = 18
 	add_child(fill_light)
 
-func _mat(tex: Texture2D, col := Color.WHITE, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
+func _mat(tex: Texture2D, col := Color.WHITE, rough := 0.85, metal := 0.0, normal: Texture2D = null, nscale := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	if tex:
 		m.albedo_texture = tex
+	if normal:
+		# 2.7.0: рельеф из карты нормалей — швы камня и сколы видны при боковом свете
+		m.normal_enabled = true
+		m.normal_texture = normal
+		m.normal_scale = nscale
+		_nmats.append(m)
 	m.roughness = rough
 	m.metallic = metal
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -112,14 +135,14 @@ func _build_table() -> void:
 		top.mesh = pm
 		top.scale = Vector3(sx, 1, 1)
 		top.position.y = 0.002
-		var tm := _mat(felt_tex, Color.WHITE, 0.92)
+		var tm := _mat(felt_tex, Color.WHITE, 0.88, 0.0, _tex("res://assets/table/felt_n.png"), 1.0)
 		tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		top.material_override = tm
 		top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(top)
 	# деревянный борт
 	var wood := _tex("res://assets/table/stone_rim.png")
-	var wm := _mat(wood, Color.WHITE if wood else Color("4a5566"), 0.7)
+	var wm := _mat(wood, Color.WHITE if wood else Color("4a5566"), 0.7, 0.0, _tex("res://assets/table/stone_rim_n.png"), 1.2)
 	wm.uv1_scale = Vector3(8, 1, 1)
 	var rim := MeshInstance3D.new()
 	var tor := TorusMesh.new()
@@ -142,11 +165,13 @@ func _build_table() -> void:
 	var bc := CylinderMesh.new(); bc.top_radius = 7.3; bc.bottom_radius = 7.1; bc.height = 0.7; bc.radial_segments = 96
 	base.mesh = bc; base.scale = Vector3(sx, 1, 1); base.position.y = -0.38
 	base.material_override = wm
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(base)
 	var ped := MeshInstance3D.new()
 	var pc := CylinderMesh.new(); pc.top_radius = 2.5; pc.bottom_radius = 3.5; pc.height = 4.0
 	ped.mesh = pc; ped.position.y = -2.7
 	ped.material_override = _mat(null, Color("2a3038"), 0.8)
+	ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ped)
 	# пол
 	var floor_mi := MeshInstance3D.new()
@@ -154,15 +179,16 @@ func _build_table() -> void:
 	floor_mi.mesh = fp
 	floor_mi.position.y = -4.7
 	var flt := _tex("res://assets/table/floor.png")
-	var flm := _mat(flt, Color.WHITE if flt else Color("2a1d16"), 0.9)
+	var flm := _mat(flt, Color.WHITE if flt else Color("2a1d16"), 0.9, 0.0, _tex("res://assets/table/floor_n.png"), 1.0)
 	flm.uv1_scale = Vector3(10, 10, 1)
 	floor_mi.material_override = flm
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mi)
 
 ## Разделительная полоса между линиями (камень с латунной вставкой) и таблички рук по краям.
 func _build_divider() -> void:
 	var z := -0.08
-	var stone := _mat(_tex("res://assets/table/stone_rim.png"), Color(0.78, 0.82, 0.9), 0.75)
+	var stone := _mat(_tex("res://assets/table/stone_rim.png"), Color(0.78, 0.82, 0.9), 0.75, 0.0, _tex("res://assets/table/stone_rim_n.png"), 1.0)
 	stone.uv1_scale = Vector3(6, 1, 1)
 	var brass := _mat(null, Color("c39a52"), 0.35, 0.8)
 	for side in [-1, 1]:
@@ -234,6 +260,8 @@ func _plaque(pos: Vector3, accent: Color) -> Node3D:
 	b.outline_modulate = Color(0.04, 0.05, 0.07)
 	b.position = Vector3(0, -0.27, 0.01)
 	n.add_child(b)
+	for c in n.get_children():
+		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
 
 # ---------- эмблема стихий в центре арены ----------
@@ -252,8 +280,19 @@ var elems := {}        # s → {spots:[{root, icon_mat, glow_mat, light}], lv, t
 ## Облегчённая графика (телефоны): без теней, тумана, цветокоррекции и светильников стихий.
 var lite := false
 
+var _nmats: Array = []          # материалы с рельефом (в облегчённой графике рельеф выключается)
+var vignette: CanvasLayer
+
 func set_lite(on: bool) -> void:
 	lite = on
+	for m: StandardMaterial3D in _nmats:
+		m.normal_enabled = not on
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if on else Environment.REFLECTION_SOURCE_SKY
+	if vignette:
+		vignette.visible = not on
+	if dust:
+		dust.emitting = not on
+		dust.visible = not on
 	key_light.shadow_enabled = not on
 	env.fog_enabled = not on
 	env.adjustment_enabled = not on
@@ -328,6 +367,64 @@ func set_elements(lv: Dictionary) -> void:
 ## 1.0 — стихия горит (для тестов).
 func element_glow(s: String) -> float:
 	return float(elems[s].k) if elems.has(s) else 0.0
+
+## 2.7.0: редкие тёплые пылинки в свете над ареной (выключены в облегчённой графике).
+var dust: CPUParticles3D
+
+func _build_dust() -> void:
+	dust = CPUParticles3D.new()
+	dust.amount = 40
+	dust.lifetime = 14.0
+	dust.preprocess = 14.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(8.5, 1.4, 5.5)
+	dust.position = Vector3(0, 1.8, 0.6)
+	dust.direction = Vector3(0.3, 0.2, 0.1)
+	dust.spread = 180.0
+	dust.gravity = Vector3(0, -0.01, 0)
+	dust.initial_velocity_min = 0.04
+	dust.initial_velocity_max = 0.12
+	dust.scale_amount_min = 0.5
+	dust.scale_amount_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0)); curve.add_point(Vector2(0.3, 1)); curve.add_point(Vector2(0.7, 1)); curve.add_point(Vector2(1, 0))
+	dust.scale_amount_curve = curve
+	var q := QuadMesh.new(); q.size = Vector2(0.05, 0.05)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _tex("res://assets/fx/soft.png")
+	q.material = m
+	dust.mesh = q
+	dust.color = Color(1.0, 0.9, 0.7, 0.35)
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
+
+## 2.7.0: лёгкое затемнение по краям кадра — взгляд собирается на арене. Под интерфейсом, мышь не ловит.
+func _build_vignette() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 1
+	vignette = cl
+	add_child(cl)
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0))
+	g.set_color(1, Color(0, 0, 0, 0.5))
+	g.add_point(0.62, Color(0, 0, 0, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.08, 0.5)
+	gt.width = 256; gt.height = 256
+	var tr := TextureRect.new()
+	tr.texture = gt
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(tr)
 
 ## Встряска стола от сильного удара (2.6.0): камера чуть дрожит и успокаивается.
 var _shake := 0.0
