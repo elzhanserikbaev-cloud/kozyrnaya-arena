@@ -79,9 +79,7 @@ static func build() -> Theme:
 	f_title = CardFaces.f_title
 	f_body = CardFaces.f_body
 	f_bold = CardFaces.f_bold
-	f_medium = CardFaces._font("res://assets/fonts/Rubik-Medium.ttf", false)
-	if f_medium is FontVariation:
-		(f_medium as FontVariation).variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 500}
+	f_medium = CardFaces.f_medium
 	theme = Theme.new()
 	theme.default_font = f_body
 	theme.default_font_size = 17
@@ -93,6 +91,11 @@ static func build() -> Theme:
 		theme.set_font("font", v, f_bold)
 		theme.set_color("font_color", v, Color.WHITE)
 	theme.set_font_size("font_size", "TitleLabel", 28)
+	# заголовки — золотая инкрустация в тёмном камне: тень сверху, будто буквы утоплены
+	theme.set_color("font_color", "TitleLabel", Color("ecca7c"))
+	theme.set_color("font_shadow_color", "TitleLabel", Color(0, 0, 0, 0.75))
+	theme.set_constant("shadow_offset_x", "TitleLabel", 0)
+	theme.set_constant("shadow_offset_y", "TitleLabel", -2)
 	theme.set_font_size("font_size", "HeaderLabel", 12)
 	theme.set_color("font_color", "HeaderLabel", MUTED)
 	theme.set_type_variation("InkLabel", "Label")
@@ -166,6 +169,7 @@ static func build() -> Theme:
 	theme.set_font("font", "GlassLink", f_medium)
 	theme.set_font_size("font_size", "GlassLink", 16)
 	theme.set_constant("outline_size", "GlassLink", 0)
+	theme.set_color("font_shadow_color", "GlassLink", Color(0, 0, 0, 0))
 	# Варианты минималистичного меню (2.8.1): пустая панель, кнопки-надписи и кнопки-«таблетки»
 	theme.set_type_variation("BarePanel", "PanelContainer")
 	theme.set_stylebox("panel", "BarePanel", StyleBoxEmpty.new())
@@ -176,6 +180,7 @@ static func build() -> Theme:
 	theme.set_font_size("font_size", "GlassText", 26)
 	theme.set_constant("outline_size", "GlassText", 6)
 	theme.set_color("font_outline_color", "GlassText", Color(0, 0, 0, 0.45))
+	theme.set_color("font_shadow_color", "GlassText", Color(0, 0, 0, 0))
 	theme.set_color("font_color", "GlassText", Color(1, 1, 1, 0.86))
 	theme.set_color("font_hover_color", "GlassText", GOLD)
 	theme.set_color("font_pressed_color", "GlassText", GOLD.darkened(0.15))
@@ -205,6 +210,7 @@ static func _glass_button(type: String, bg: Color, hover: Color, col: Color) -> 
 	theme.set_font("font", type, f_bold)
 	theme.set_font_size("font_size", type, 19)
 	theme.set_constant("outline_size", type, 0)
+	theme.set_color("font_shadow_color", type, Color(0, 0, 0, 0))
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		theme.set_color(c, type, col)
 	theme.set_color("font_disabled_color", type, Color(1, 1, 1, 0.35))
@@ -240,6 +246,16 @@ static func _stone_button(type: String, skin: String, col: Color) -> void:
 	theme.set_color("font_pressed_color", type, col)
 	theme.set_color("font_focus_color", type, col)
 	theme.set_color("font_disabled_color", type, Color(1, 1, 1, 0.38))
+	# 2.9.0: надпись «выгравирована» в камне — буквы темнее плиты, по нижнему краю тонкий светлый блик
+	var e: Array = ENGRAVE[skin]
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		theme.set_color(c, type, e[0])
+	theme.set_color("font_shadow_color", type, e[1])
+	theme.set_constant("shadow_offset_x", type, 0)
+	theme.set_constant("shadow_outline_size", type, 1)
+	theme.set_constant("shadow_offset_y", type, int(e[2]))
+	theme.set_constant("outline_size", type, 0)
+	theme.set_color("font_disabled_color", type, Color(e[0].r, e[0].g, e[0].b, 0.4))
 
 static func _button(type: String, bg: Color, col: Color) -> void:
 	if type != "Button":
@@ -257,3 +273,23 @@ static func _button(type: String, bg: Color, col: Color) -> void:
 	theme.set_color("font_pressed_color", type, col)
 	theme.set_color("font_focus_color", type, col)
 	theme.set_color("font_disabled_color", type, Color(1, 1, 1, 0.35))
+
+## Гравировка (2.9.0): [цвет букв, цвет кромки, сдвиг кромки по вертикали] для каждой каменной плиты.
+## Серые, синие и красные плиты: буквы светлые, как затёртая мелом резьба, тёмная кромка сверху — буквы «утоплены».
+## Золото: буквы тёмные, светлый блик снизу.
+const ENGRAVE := {
+	"slate": [Color("ece3d2"), Color(0, 0, 0, 0.7), -2],
+	"gold": [Color("3a2205"), Color(1.0, 0.96, 0.78, 0.55), 2],
+	"red": [Color("f6e4dc"), Color(0.12, 0, 0, 0.75), -2],
+	"blue": [Color("e6effa"), Color(0, 0.03, 0.1, 0.75), -2],
+}
+
+## Надпись на каменной кнопке-плитке (_tile) гравируется так же, как текст самой кнопки.
+static func engrave(l: Label, button_variation: String, alpha := 1.0) -> void:
+	var skin := {"GoldButton": "gold", "RedButton": "red", "BlueButton": "blue"}.get(button_variation, "slate") as String
+	var e: Array = ENGRAVE[skin]
+	l.add_theme_color_override("font_color", Color(e[0].r, e[0].g, e[0].b, alpha))
+	l.add_theme_color_override("font_shadow_color", e[1])
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", int(e[2]))
+	l.add_theme_constant_override("outline_size", 0)

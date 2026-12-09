@@ -2416,12 +2416,13 @@ func _tile(title: String, sub: String, action: String, arg: Variant = null, vari
 	t.add_theme_font_size_override("font_size", 21)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.engrave(t, variation)
 	vb.add_child(t)
 	if sub != "":
 		var s := Label.new()
 		s.text = sub
 		s.add_theme_font_size_override("font_size", 14)
-		s.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
+		UiTheme.engrave(s, variation, 0.8)
 		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		s.mouse_filter = Control.MOUSE_FILTER_IGNORE

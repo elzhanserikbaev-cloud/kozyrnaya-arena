@@ -34,11 +34,49 @@ var _vp: SubViewport
 var f_title: Font
 var f_body: Font
 var f_bold: Font
+var f_medium: Font
+
+## Наборы шрифтов (2.9.0): [файл, насыщенность] для заголовков/названий карт, текста, кнопок, средних надписей.
+## Насыщенность 0 — шрифт не вариативный, берётся как есть.
+const FONT_SETS := [
+	{"title": ["Philosopher-Bold.ttf", 0], "body": ["Rubik[wght].ttf", 520], "bold": ["Rubik[wght].ttf", 700], "medium": ["Rubik[wght].ttf", 500]},
+	{"title": ["YesevaOne-Regular.ttf", 0], "body": ["Nunito[wght].ttf", 600], "bold": ["Nunito[wght].ttf", 800], "medium": ["Nunito[wght].ttf", 700]},
+]
+var font_set := 0
+
+func _font_set_choice() -> int:
+	var n := 1   # по умолчанию Yeseva One + Nunito (2.9.0); 0 — прежние Philosopher + Rubik
+	if FileAccess.file_exists("user://settings.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json"))
+		if d is Dictionary:
+			n = int(d.get("font_set", n))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fontset="):
+			n = int(a.substr(10))
+	return clampi(n, 0, FONT_SETS.size() - 1)
+
+func _vfont(spec: Array) -> Font:
+	var p := "res://assets/fonts/" + String(spec[0])
+	if not ResourceLoader.exists(p):
+		return _font("", int(spec[1]) >= 650, int(spec[1]))
+	var base: Font = load(p)
+	if int(spec[1]) <= 0:
+		return base
+	var fv := FontVariation.new()
+	fv.base_font = base
+	fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): int(spec[1])}
+	return fv
+
+func load_fonts() -> void:
+	font_set = _font_set_choice()
+	var s: Dictionary = FONT_SETS[font_set]
+	f_title = _vfont(s.title)
+	f_body = _vfont(s.body)
+	f_bold = _vfont(s.bold)
+	f_medium = _vfont(s.medium)
 
 func _ready() -> void:
-	f_title = _font("res://assets/fonts/Philosopher-Bold.ttf", true)
-	f_body = _font("res://assets/fonts/Rubik-Medium.ttf", false, 520)   # чуть плотнее обычного — читается на маленьких картах
-	f_bold = _font("res://assets/fonts/Rubik-Bold.ttf", true)
+	load_fonts()
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(TW, TH)
 	_vp.transparent_bg = true
