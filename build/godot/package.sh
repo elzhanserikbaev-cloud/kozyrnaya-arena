@@ -7,7 +7,9 @@ VER="$1"; EXP="$(cd "$2" && pwd)"; OUT="$3"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
-N="KozyrnayaArena-$VER"
+# Имя файлов: build/BUILD_LABEL (латиницей, напр. Sborka-1), иначе — версия. Кириллицу в именах файлов GitHub портит.
+LABEL="$(tr -d ' \r\n' < "$ROOT/build/BUILD_LABEL" 2>/dev/null || true)"
+N="KozyrnayaArena-${LABEL:-$VER}"
 ICON="$ROOT/godot/assets/icon.png"; [ -f "$ICON" ] || ICON="$ROOT/build/icon.png"
 STAGE="$(mktemp -d)"
 
