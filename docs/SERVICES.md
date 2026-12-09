@@ -24,8 +24,10 @@
 | **ComfyUI, Upscayl, Material Maker, Krita** | `godot/tools/art/` | см. README.md там | промпты, в т.ч. Ледяной король |
 | **itch.io (butler)** | `.github/workflows/itch.yml` | секрет `BUTLER_API_KEY` + переменная `ITCH_GAME` → запустить вручную | запускается только кнопкой |
 
+## Проверено (09.12.2026, Godot 4.7.2 headless)
+- test_core (179) и test_extras (368) — без ошибок.
+- Выключено по умолчанию; TURN берётся из user://services.json; ошибка `push_error` уходит POST-запросом
+  на /api/<id>/envelope/ с ключом и версией игры (проверено локальным приёмником вместо Sentry).
+
 ## Не проверено
-- Код services.gd / crash_report.gd не запускался в Godot (во время подготовки параллельно шла другая работа).
-  Перед слиянием: `godot --headless --path godot --check-only` по обоим файлам + обычный прогон тестов (suite.sh).
-- Отправку в Sentry проверить с тестовым DSN: в user://services.json включить, вызвать `push_error("test")`.
-- TURN проверить из двух разных сетей (например, ПК + телефон по мобильному интернету).
+- Настоящий Sentry (нужен свой DSN) и настоящий TURN из двух разных сетей (ПК + телефон по мобильному интернету).
