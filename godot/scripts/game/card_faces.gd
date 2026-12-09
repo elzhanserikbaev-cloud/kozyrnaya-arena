@@ -345,6 +345,8 @@ func _cjk_fallbacks(weight: int) -> Array[Font]:
 				fv.variation_opentype = {wtag: clampi(weight, 500, 800)}
 				_cjk_cache[key] = fv
 			out.append(_cjk_cache[key])
+		if OS.has_feature("web") or "--nosysfont" in OS.get_cmdline_user_args():
+			continue   # в браузере системных шрифтов нет; --nosysfont — проверка, что хватает своих
 		var sf := SystemFont.new()
 		sf.font_names = PackedStringArray(CJK_SYSTEM[k])
 		sf.font_weight = clampi(weight, 400, 800)

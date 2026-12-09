@@ -804,5 +804,11 @@
 	"Рука магии · заклинаний за бой": "魔法の手札 · 1戦闘あたりの呪文",
 	"Рука магии %d/%d": "魔法の手札 %d/%d",
 	"Язык": "言語",
-	"Сборка 1": "ビルド 1"
+	"Сборка 1": "ビルド 1",
+	"Авторы": "クレジット",
+	"Графика, музыка и звуки созданы для игры.": "グラフィック、音楽、効果音はこのゲームのために制作されました。",
+	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": "ヒーローと魔法のアイコン：game-icons.net、CC BY 3.0 ライセンス（creativecommons.org/licenses/by/3.0）。作者：%s。アイコンは色付けと加筆を行っています。",
+	"Шрифты — %s, лицензия SIL Open Font License 1.1.": "フォント：%s、SIL Open Font License 1.1。",
+	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": "カメラ：Phantom Camera（Marcus Skov）、MIT ライセンス。",
+	"Движок — Godot Engine, лицензия MIT:": "エンジン：Godot Engine、MIT ライセンス："
 }

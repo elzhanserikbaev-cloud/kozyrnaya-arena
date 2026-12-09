@@ -804,5 +804,11 @@
 	"Рука магии · заклинаний за бой": "Spell hand · spells per battle",
 	"Рука магии %d/%d": "Spell hand %d/%d",
 	"Язык": "Language",
-	"Сборка 1": "Build 1"
+	"Сборка 1": "Build 1",
+	"Авторы": "Credits",
+	"Графика, музыка и звуки созданы для игры.": "Art, music and sounds were made for this game.",
+	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": "Hero and magic icons — game-icons.net, CC BY 3.0 license (creativecommons.org/licenses/by/3.0). Authors: %s. Icons were recolored and redrawn.",
+	"Шрифты — %s, лицензия SIL Open Font License 1.1.": "Fonts — %s, SIL Open Font License 1.1.",
+	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": "Camera — Phantom Camera (Marcus Skov), MIT license.",
+	"Движок — Godot Engine, лицензия MIT:": "Engine — Godot Engine, MIT license:"
 }

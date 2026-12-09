@@ -38,6 +38,13 @@ fi
 # Web: архив для GitHub Pages (pages.yml берёт его из последнего релиза).
 if [ -f "$EXP/web/index.html" ]; then
   (cd "$EXP/web" && zip -9 -r -q "$OUT/$N-Web.zip" .)
+  # Яндекс Игры: та же сборка + SDK площадки (/sdk.js до запуска игры). index.html — в корне архива,
+  # без пробелов и кириллицы в именах; распакованный размер — до 100 МБ. Модуль Ya в игре видит YaGames и включается.
+  mkdir -p "$STAGE/yandex"
+  cp -r "$EXP/web/." "$STAGE/yandex/"
+  sed -i 's|</head>|<script src="/sdk.js"></script>\n</head>|' "$STAGE/yandex/index.html"
+  grep -q '/sdk.js' "$STAGE/yandex/index.html" || { echo "::error::не удалось подключить sdk.js"; exit 1; }
+  (cd "$STAGE/yandex" && zip -9 -r -q "$OUT/$N-YandexGames.zip" .)
 fi
 
 # Android: APK уже подписан при экспорте.

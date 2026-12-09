@@ -770,7 +770,7 @@ func set_class_info(classes: Dictionary, augs: Array) -> void:
 
 func set_hand_info(hand_key: String, cards: Array, traits: Dictionary) -> void:
 	var bonus: String = Data.hand_text(hand_key)
-	hand_chip.text = Data.HANDS[hand_key].n + ("" if bonus == L.t("без бонуса") else " · " + bonus)
+	hand_chip.text = L.t(Data.HANDS[hand_key].n) + ("" if bonus == L.t("без бонуса") else " · " + bonus)
 	for c in trait_chips.get_children():
 		c.queue_free()
 	for s in ["S", "H", "D", "C"]:

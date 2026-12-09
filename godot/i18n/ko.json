@@ -804,5 +804,11 @@
 	"Рука магии · заклинаний за бой": "마법 손패 · 전투당 주문 수",
 	"Рука магии %d/%d": "마법 손패 %d/%d",
 	"Язык": "언어",
-	"Сборка 1": "빌드 1"
+	"Сборка 1": "빌드 1",
+	"Авторы": "제작진",
+	"Графика, музыка и звуки созданы для игры.": "그래픽, 음악, 효과음은 이 게임을 위해 제작되었습니다.",
+	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": "영웅 및 마법 아이콘: game-icons.net, CC BY 3.0 라이선스(creativecommons.org/licenses/by/3.0). 제작자: %s. 아이콘은 색을 바꾸고 덧그렸습니다.",
+	"Шрифты — %s, лицензия SIL Open Font License 1.1.": "글꼴: %s, SIL Open Font License 1.1.",
+	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": "카메라: Phantom Camera(Marcus Skov), MIT 라이선스.",
+	"Движок — Godot Engine, лицензия MIT:": "엔진: Godot Engine, MIT 라이선스:"
 }

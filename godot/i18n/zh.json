@@ -804,5 +804,11 @@
 	"Рука магии · заклинаний за бой": "法术手牌 · 每场战斗法术数",
 	"Рука магии %d/%d": "法术手牌 %d/%d",
 	"Язык": "语言",
-	"Сборка 1": "版本 1"
+	"Сборка 1": "版本 1",
+	"Авторы": "制作人员",
+	"Графика, музыка и звуки созданы для игры.": "美术、音乐和音效均为本游戏原创。",
+	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": "英雄与魔法图标来自 game-icons.net，CC BY 3.0 许可（creativecommons.org/licenses/by/3.0）。作者：%s。图标经过重新上色和加工。",
+	"Шрифты — %s, лицензия SIL Open Font License 1.1.": "字体：%s，SIL Open Font License 1.1 许可。",
+	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": "镜头：Phantom Camera（Marcus Skov），MIT 许可。",
+	"Движок — Godot Engine, лицензия MIT:": "引擎：Godot Engine，MIT 许可："
 }

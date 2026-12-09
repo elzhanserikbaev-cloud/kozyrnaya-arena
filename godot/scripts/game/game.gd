@@ -37,6 +37,10 @@ func _ready() -> void:
 	table.hover_changed.connect(_on_hover)
 	hud.overlay_changed.connect(_on_overlay_changed)
 	hud.title_changed.connect(func(on: bool): table.set_view("menu" if on else ("battle" if in_battle else "play")))
+	# Яндекс Игры: язык площадки, если игрок сам язык не выбирал
+	Ya.lang_detected.connect(func(code: String):
+		if String(settings.get("lang", "")) == "" and code != L.lang:
+			_set_lang(code, false))
 	hud.title_changed.connect(func(on: bool):
 		if not on and _attract:
 			_attract_stop = true
@@ -748,6 +752,7 @@ func _dev_args() -> void:
 		elif a.begins_with("--menushot="): _menushot(args, a.substr(11))
 		elif a == "--attracttest": _attracttest()
 		elif a == "--cyrcheck": _cyrcheck(args)
+		elif a.begins_with("--coverart="): _coverart(a.substr(11))
 		elif a.begins_with("--promoshot="): _promoshot(a.substr(12))
 		elif a == "--perftest": _perftest()
 		elif a == "--battletest": _battletest()
@@ -877,7 +882,7 @@ func _show_awakened(list: Array) -> void:
 			continue
 		fx.awaken(c.global_position)
 		c.pop(1.2)
-		c.float_text(L.f("Пробуждение %s", "★").repeat(int(a.star)), Color("ffd66a"), true)
+		c.float_text(L.f("Пробуждение %s", "★".repeat(int(a.star))), Color("ffd66a"), true)
 		Sfx.play("awaken")
 		hud.toast(L.f("Легенда пробудилась: %s %s", [String(a.name), "★".repeat(int(a.star))]), "good")
 
@@ -1187,6 +1192,8 @@ func _on_act(name: String, arg: Variant) -> void:
 		"tutorial":
 			hud.show_overlay(null)
 			_start_tutorial()
+		"credits":
+			_show_credits()
 		"settings":
 			_show_settings()
 		"set_lang":
@@ -1668,8 +1675,8 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 			"cast":
 				if c and Data.is_legend(c.key):
 					c.pop(1.2)
-					c.float_text(String(e.name), Color("ffd66a"), true)
-					hud.show_banner(String(e.name), Color("f3cf73"))
+					c.float_text(L.t(e.name), Color("ffd66a"), true)
+					hud.show_banner(L.t(e.name), Color("f3cf73"))
 					Sfx.play("legend")
 					if anim:
 						var mine_c: bool = c.side == "p"
@@ -1691,7 +1698,7 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 						await _wait(0.2)
 				elif c:
 					c.pop(1.15)
-					c.float_text(String(e.name), Color("ffe6a8"))
+					c.float_text(L.t(e.name), Color("ffe6a8"), false, true)
 					var el := Fx.elem_of_hero(c.key)
 					Sfx.play("cast")
 					if anim:
@@ -2147,6 +2154,7 @@ func _show_settings() -> void:
 	an.tooltip_text = L.f("Окно «Победа/Поражение» само переходит к следующему раунду через %d секунды. Нажать «Следующий раунд» можно и раньше.", AUTO_NEXT)
 	v.add_child(an)
 	var in_game: bool = (net_game != null and net_game.view == "play") or (m.phase != "over" and (m.round_n > 1 or not Rules.all_units(m.p).is_empty()))
+	v.add_child(_button(L.t("Авторы"), "credits", null, "GhostButton"))
 	v.add_child(_button(L.t("Готово"), "pause" if in_game else "menu", null, "GoldButton"))
 	v.set_meta("menu_page", true)
 	hud.show_overlay(v)
@@ -2404,6 +2412,7 @@ func _show_game_over(res: Dictionary) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	v.add_child(_button(L.t("Новая игра"), "menu", null, "GoldButton"))
 	hud.show_overlay(v)
+	Ya.ad_break()   # Яндекс Игры: реклама только в логической паузе — после партии
 
 # =================== 2.8.0: профиль, достижения, оформление ===================
 func apply_theme() -> void:
@@ -2531,6 +2540,7 @@ func _show_start() -> void:
 	v.set_meta("start", true)
 	var first := not hud.title_mode
 	hud.show_overlay(v)
+	Ya.game_ready()   # Яндекс Игры: меню на экране — игра загружена
 	if style == 2:
 		_attract_loop.call_deferred()
 	if first:
@@ -2666,7 +2676,7 @@ func _show_play_menu() -> void:
 	for d in Data.DIFF_KEYS:
 		var bd: Dictionary = Profile.data.by_diff.get(d, {})
 		var rec := (L.f("  ·  побед %d из %d", [int(bd.get("wins", 0)), int(bd.get("games", 0))])) if int(bd.get("games", 0)) > 0 else ""
-		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "GoldButton" if d == "normal" else "", 304, 88)
+		var t := _tile(Data.DIFFN[d], L.t(DIFF_ABOUT[d]) + rec, "start", d, "GoldButton" if d == "normal" else "", 304, 88)
 		grid.add_child(t)
 	v.add_child(grid)
 	v.add_child(_back("menu"))
@@ -3086,13 +3096,16 @@ func _attracttest() -> void:
 	get_tree().quit()
 
 ## 2.9.0: смена языка на лету — таблица перевода, запасные шрифты иероглифов, лица карт и экран настроек.
-func _set_lang(code: String) -> void:
+func _set_lang(code: String, show_settings := true) -> void:
 	L.set_lang(code)
 	CardFaces.apply_lang()
 	if is_instance_valid(table) and table.has_method("refresh_faces"):
 		table.refresh_faces()
 	_sync_all(false)
-	_show_settings()
+	if show_settings:
+		_show_settings()
+	elif hud.overlay.visible and hud.title_mode:
+		_show_start()
 
 ## 2.9.0, тест перевода: обходит экраны и печатает надписи, где на экране осталась кириллица.
 ## Запуск: -- --lang=en --cyrcheck [--demo]  → строки «CYR: …», в конце «CYRCHECK n».
@@ -3139,3 +3152,94 @@ func _cyr_walk(n: Node, found: Dictionary, where: String) -> void:
 		_cyr_add(String(n.atr((n as Control).tooltip_text)), where + "/tip", found)
 	for c in n.get_children():
 		_cyr_walk(c, found, where)
+
+## Сборка 1: «Авторы» — чужие материалы и их лицензии (CC BY требует указывать авторов иконок в игре).
+## Адреса — просто текст, без ссылок (на Яндекс Играх ссылки на внешние сайты запрещены).
+func _show_credits() -> void:
+	var v := _vbox(10)
+	v.add_child(_ink(L.t("Авторы"), 34, "TitleLabel"))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(760, 480)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list := _vbox(12)
+	sc.add_child(list)
+	var lines := [
+		L.t("Графика, музыка и звуки созданы для игры."),
+		L.f("Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.", "Carl Olsen, Caro Asercion, Cathelineau, DarkZaitzev, Delapouite, Lorc, Sbed, Skoll, Willdabeast"),
+		L.f("Шрифты — %s, лицензия SIL Open Font License 1.1.", "Yeseva One (Jovanny Lemonad), Nunito (Vernon Adams), Noto Sans SC / JP / KR (Google, Adobe), Philosopher (Alexei Vanyashin), Rubik (Hubert & Fischer)"),
+		L.t("Камера — Phantom Camera (Marcus Skov), лицензия MIT."),
+		L.t("Движок — Godot Engine, лицензия MIT:"),
+	]
+	for s in lines:
+		var l := _ink(s, 16)
+		l.custom_minimum_size.x = 720
+		list.add_child(l)
+	var lic := _ink(Engine.get_license_text(), 12, "MutedLabel")
+	lic.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lic.custom_minimum_size.x = 720
+	list.add_child(lic)
+	v.add_child(sc)
+	v.add_child(_button(L.t("Назад"), "settings", null, "GoldButton"))
+	v.set_meta("menu_page", true)
+	hud.show_overlay(v)
+
+## Сборка 1: обложки для площадок (не скриншот: веер карт на камне + логотип). -- --coverart=папка [--lang=xx]
+## Размеры: Яндекс — обложка 800×470 и большая 1560×520, значок 512; itch.io — обложка 630×500.
+func _coverart(dir: String) -> void:
+	hud.visible = false
+	var ids := ["frostdragon", "vampire", "phoenix", "blackknight", "archangel", "crimsonwitch", "shadowmaster"]
+	for id in ids:
+		CardFaces.face(id, 3)
+	await get_tree().create_timer(0.5).timeout
+	while CardFaces._busy:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	for sz in [Vector2i(800, 470), Vector2i(1560, 520), Vector2i(630, 500)]:
+		var vp := SubViewport.new()
+		vp.size = sz
+		vp.transparent_bg = false
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		var root := Control.new()
+		root.size = Vector2(sz)
+		vp.add_child(root)
+		var bg := TextureRect.new()
+		bg.texture = UiTheme.icon("bg_wall")
+		bg.size = Vector2(sz)
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.modulate = Color(0.55, 0.58, 0.68)
+		root.add_child(bg)
+		# виньетка снизу и по краям
+		var shade := ColorRect.new()
+		shade.size = Vector2(sz)
+		shade.color = Color(0.02, 0.02, 0.05, 0.35)
+		root.add_child(shade)
+		var h := float(sz.y)
+		var wide := float(sz.x) / h > 2.2
+		var n := 7 if wide else 5
+		var ch := h * (0.62 if wide else 0.5)
+		var cw := ch * 0.714
+		var cx := float(sz.x) * 0.5
+		var base_y := h * (0.98 if wide else 0.97)
+		var spread := cw * (0.78 if wide else 0.62)
+		for i in n:
+			var k := float(i) - float(n - 1) / 2.0
+			var c := TextureRect.new()
+			c.texture = CardFaces.face(ids[(i + (0 if n == 7 else 1)) % ids.size()], 3)
+			c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			c.size = Vector2(cw, ch)
+			c.pivot_offset = Vector2(cw / 2, ch)
+			c.position = Vector2(cx + k * spread - cw / 2, base_y - ch + absf(k) * h * 0.035)
+			c.rotation = deg_to_rad(k * 7.0)
+			root.add_child(c)
+		var lg := _menu_logo(h * 1.15 * (1.5 if wide else 1.0) , h * (0.42 if wide else 0.4))
+		lg.position = Vector2((float(sz.x) - lg.custom_minimum_size.x) / 2, h * 0.03)
+		lg.size = lg.custom_minimum_size
+		root.add_child(lg)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png("%s/cover_%dx%d_%s.png" % [dir, sz.x, sz.y, L.lang])
+		vp.queue_free()
+	print("COVERART OK")
+	get_tree().quit()

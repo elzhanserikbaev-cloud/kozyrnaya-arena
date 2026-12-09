@@ -36,6 +36,7 @@ jobs:
           else
             cp -r web/. site/
           fi
+          cp build/site/*.html site/   # политика конфиденциальности и прочие страницы
           touch site/.nojekyll
           ls -la site
       - uses: actions/configure-pages@v5

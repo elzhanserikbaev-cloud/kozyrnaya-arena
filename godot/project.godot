@@ -12,6 +12,7 @@ boot_splash/bg_color=Color(0.09, 0.06, 0.05, 1)
 
 [autoload]
 Data="*res://scripts/core/data.gd"
+Ya="*res://scripts/core/ya.gd"
 Net="*res://scripts/net/net.gd"
 CardFaces="*res://scripts/game/card_faces.gd"
 Sfx="*res://scripts/game/sfx.gd"

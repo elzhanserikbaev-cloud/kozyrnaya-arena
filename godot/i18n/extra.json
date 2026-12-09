@@ -1,4 +1,10 @@
 {
 	"Язык": {"en": "Language", "zh": "语言", "ja": "言語", "ko": "언어"},
-	"Сборка 1": {"en": "Build 1", "zh": "版本 1", "ja": "ビルド 1", "ko": "빌드 1"}
+	"Сборка 1": {"en": "Build 1", "zh": "版本 1", "ja": "ビルド 1", "ko": "빌드 1"},
+	"Авторы": {"en": "Credits", "zh": "制作人员", "ja": "クレジット", "ko": "제작진"},
+	"Графика, музыка и звуки созданы для игры.": {"en": "Art, music and sounds were made for this game.", "zh": "美术、音乐和音效均为本游戏原创。", "ja": "グラフィック、音楽、効果音はこのゲームのために制作されました。", "ko": "그래픽, 음악, 효과음은 이 게임을 위해 제작되었습니다."},
+	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": {"en": "Hero and magic icons — game-icons.net, CC BY 3.0 license (creativecommons.org/licenses/by/3.0). Authors: %s. Icons were recolored and redrawn.", "zh": "英雄与魔法图标来自 game-icons.net，CC BY 3.0 许可（creativecommons.org/licenses/by/3.0）。作者：%s。图标经过重新上色和加工。", "ja": "ヒーローと魔法のアイコン：game-icons.net、CC BY 3.0 ライセンス（creativecommons.org/licenses/by/3.0）。作者：%s。アイコンは色付けと加筆を行っています。", "ko": "영웅 및 마법 아이콘: game-icons.net, CC BY 3.0 라이선스(creativecommons.org/licenses/by/3.0). 제작자: %s. 아이콘은 색을 바꾸고 덧그렸습니다."},
+	"Шрифты — %s, лицензия SIL Open Font License 1.1.": {"en": "Fonts — %s, SIL Open Font License 1.1.", "zh": "字体：%s，SIL Open Font License 1.1 许可。", "ja": "フォント：%s、SIL Open Font License 1.1。", "ko": "글꼴: %s, SIL Open Font License 1.1."},
+	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": {"en": "Camera — Phantom Camera (Marcus Skov), MIT license.", "zh": "镜头：Phantom Camera（Marcus Skov），MIT 许可。", "ja": "カメラ：Phantom Camera（Marcus Skov）、MIT ライセンス。", "ko": "카메라: Phantom Camera(Marcus Skov), MIT 라이선스."},
+	"Движок — Godot Engine, лицензия MIT:": {"en": "Engine — Godot Engine, MIT license:", "zh": "引擎：Godot Engine，MIT 许可：", "ja": "エンジン：Godot Engine、MIT ライセンス：", "ko": "엔진: Godot Engine, MIT 라이선스:"}
 }

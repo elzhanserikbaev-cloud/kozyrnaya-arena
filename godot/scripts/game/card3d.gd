@@ -442,13 +442,15 @@ func revive() -> void:
 	pop(1.15)
 
 ## Всплывающее число/текст над картой.
-func float_text(text: String, col: Color, big := false) -> void:
+## label — название способности: шрифт поуже, надписи соседних героев встают на разную высоту, чтобы не слипаться.
+static var _label_alt := 0
+func float_text(text: String, col: Color, big := false, label := false) -> void:
 	if quiet_text:
 		return
 	var l := Label3D.new()
 	l.text = text
-	l.font = CardFaces.f_title
-	l.font_size = 120 if big else 84
+	l.font = CardFaces.f_bold if label else CardFaces.f_title
+	l.font_size = 120 if big else (66 if label else 84)
 	l.pixel_size = 0.003
 	l.modulate = col
 	l.outline_size = 22
@@ -459,6 +461,11 @@ func float_text(text: String, col: Color, big := false) -> void:
 	l.outline_render_priority = 9
 	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	l.position = position + Vector3(randf_range(-0.25, 0.25), 1.9, 0.2)
+	if label:
+		_label_alt = (_label_alt + 1) % 3
+		l.position = position + Vector3(0, 1.75 + 0.32 * _label_alt, 0.2)
+		l.width = 360.0
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	get_parent().add_child(l)
 	var tw := l.create_tween().set_parallel(true)
 	tw.tween_property(l, "position:y", l.position.y + 0.9, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

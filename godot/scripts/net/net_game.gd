@@ -1438,7 +1438,7 @@ func _apply(me: Dictionary, them: Dictionary, outcome: String, dmg_me: int, dmg_
 func _resume_path() -> String:
 	# автотесты (запуск с параметрами) не трогают файл игрока; у параллельных прогонов — свои файлы
 	var args := OS.get_cmdline_user_args()
-	return L.f("user://net_resume_test_%s.json", " ").join(args).md5_text().left(8) if not args.is_empty() else "user://net_resume.json"
+	return "user://net_resume_test_%s.json" % " ".join(args).md5_text().left(8) if not args.is_empty() else "user://net_resume.json"
 
 func _save_resume() -> void:
 	if Net.is_host or _token == "" or _target.is_empty():
