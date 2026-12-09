@@ -2490,7 +2490,7 @@ func _show_start() -> void:
 				v.add_child(b)
 			v.add_child(_gap(8))
 			v.add_child(_menu_links())
-			v.add_child(_menu_line(String(ProjectSettings.get_setting("application/config/version", "")), 12, 0.45))
+			v.add_child(_menu_line(L.t(BUILD_NAME), 12, 0.45))
 		1:
 			v = _vbox(4)
 			v.custom_minimum_size.x = 520
@@ -2526,6 +2526,7 @@ func _show_start() -> void:
 			v.add_child(_menu_links())
 			if games > 0:
 				v.add_child(_menu_line(line, 13, 0.55))
+			v.add_child(_menu_line(L.t(BUILD_NAME), 11, 0.32))
 	v.set_meta("title", true)
 	v.set_meta("start", true)
 	var first := not hud.title_mode
@@ -2622,6 +2623,10 @@ func _menushot(args: PackedStringArray, path: String) -> void:
 	await get_tree().create_timer(wait).timeout
 	get_viewport().get_texture().get_image().save_png(path)
 	get_tree().quit()
+
+## Название сборки для игрока (в меню и заголовке релиза). Технический номер — application/config/version (2.9.0):
+## по нему собирается релиз, растёт versionCode Android и сверяется совместимость сетевой игры.
+const BUILD_NAME := "Сборка 1"
 
 const DIFF_ABOUT := {"easy": "редко обновляет витрину, магию берёт через раунд", "normal": "честный соперник без бонусов",
 	"hard": "+2 золота за раунд, тратит деньги на поиск карт", "shark": "как «Тяжёлый», но считает шансы рук и докупает нужные карты"}

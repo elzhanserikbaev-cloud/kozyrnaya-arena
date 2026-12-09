@@ -803,5 +803,6 @@
 	"Класс: ": "Class: ",
 	"Рука магии · заклинаний за бой": "Spell hand · spells per battle",
 	"Рука магии %d/%d": "Spell hand %d/%d",
-	"Язык": "Language"
+	"Язык": "Language",
+	"Сборка 1": "Build 1"
 }
