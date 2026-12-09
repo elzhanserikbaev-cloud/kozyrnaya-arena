@@ -56,13 +56,19 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 	var online := ip.begins_with("online")
 	_on_act("net", "online" if online else "lan")
 	net_game.my_name = "Ведущий" if role == "host" else "Клиент"
+	var port := 8777    # --port=N: свой порт, чтобы параллельные прогоны тестов не мешали друг другу
 	for a in args:
 		if a.begins_with("--name="): net_game.my_name = a.substr(7)
+		if a.begins_with("--port="): port = int(a.substr(7))
+	net_game.lan_port = port
 	if role == "quick":
 		net_game._quick()
 	elif role == "host":
 		net_game._host()
-		if not Net.is_active() or online:
+		if not Net.is_active() and not online:
+			_log_line("HOST_FAIL порт занят")   # не висим до таймаута
+			get_tree().quit(); return
+		if online:
 			await Net.connected
 		if online:
 			var f := FileAccess.open(_auto_log + ".code", FileAccess.WRITE)
@@ -81,14 +87,17 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			await get_tree().create_timer(0.5).timeout
 		net_game._join_online(FileAccess.get_file_as_string(cf).strip_edges())
 	else:
-		net_game._join_lan(ip, 8777)
+		net_game._join_lan(ip, port)
 	var rng := Rng.new(777 if role == "host" else 999)
 	var last_round := -1
 	var expect_opp := ""
 	var nshot := ""
+	var drop_r := 0     # 2.7.1: --nettest-drop=R — на раунде R (посреди боя) оборвать связь и через 5 с вернуться
 	for a in args:
 		if a.begins_with("--nshot="): nshot = a.substr(8)
+		if a.begins_with("--nettest-drop="): drop_r = int(a.substr(15))
 	var last_state := ""
+	var menu_t := 0
 	while true:
 		await get_tree().create_timer(0.3).timeout
 		var st := "%s r%d phase=%s ov=%s started=%s wait=%s view=%s" % [role, m.round_n, m.phase, hud.overlay.visible, net_game.started if net_game else null, net_game.waiting if net_game else null, net_game.view if net_game else null]
@@ -96,6 +105,17 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			print(st); last_state = st
 		if net_game == null or not is_instance_valid(net_game):
 			break
+		if net_game.view == "reconnect":
+			continue
+		menu_t = menu_t + 1 if net_game.view == "menu" else 0
+		if menu_t > 200:   # 60 с в меню — подключиться не вышло, выходим, а не висим
+			_log_line("NETTEST_FAIL: не подключились")
+			break
+		if drop_r > 0 and net_game.started and ((m.round_n == drop_r and m.phase == "battle") or (m.round_n > drop_r and m.phase == "shop")):
+			net_game.test_drop(args.has("--drop-restart"))
+			drop_r = 0
+			last_round = -1
+			continue
 		if args.has("--afk"):
 			# проверка таймера: игрок ничего не нажимает — ни подарков, ни «В бой!», ни «Следующий раунд»
 			if m.phase == "result" and last_round != m.round_n:
@@ -104,7 +124,7 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			if nshot != "" and m.phase == "shop" and net_game.time_left() >= 0 and net_game.time_left() <= 8 and not FileAccess.file_exists(nshot):
 				get_viewport().get_texture().get_image().save_png(nshot)
 				_log_line("NSHOT " + nshot)
-			if hud.overlay.visible and net_game.view == "play" and m.phase != "result" and not net_game.started:
+			if (hud.overlay.visible or net_game._game_done) and net_game.view == "play" and m.phase != "result" and not net_game.started:
 				_log_line("GAME OVER " + JSON.stringify(net_game.players.map(func(p): return [p.name, p.hp, p.place])))
 				break
 			continue
@@ -123,7 +143,13 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			Ai.take_turn(m.p, m.round_n, "normal", rng)
 			_sync_all(false)
 			expect_opp = String(net_game.upcoming().get("name", ""))
-			_log_line("NEXT round=%d table=%s | %s" % [m.round_n, net_game.next_text(), JSON.stringify(net_game.table_rows().map(func(r): return [r.name, r.hp, r.next]))])
+			_log_line("NEXT round=%d table=%s | %s" % [m.round_n, net_game.next_text(), JSON.stringify(net_game.table_rows().map(func(r): return [r.name, r.hp, r.next] + (["off"] if r.get("off", false) else [])))])
+			if args.has("--react"):
+				var first: bool = net_game.send_reaction(m.round_n % 8)
+				var again: bool = net_game.send_reaction(1)    # сразу же — отсечёт сам клиент
+				net_game._react_t = -10.0
+				net_game.send_reaction(2)                      # в обход клиента — должен отсечь ведущий (REACT_SPAM)
+				_log_line("REACT_SENT first=%s again=%s" % [first, again])
 			if nshot != "" and m.round_n == 3:
 				await get_tree().create_timer(1.5).timeout
 				get_viewport().get_texture().get_image().save_png(nshot)
@@ -141,7 +167,7 @@ func _nettest(role: String, ip: String, args: PackedStringArray) -> void:
 			_log_line("round=%d hp=%d streak=%d opp=%s opp_hp=%d players=%s" % [m.round_n, m.p.hp, m.p.streak, net_game.opp_name(), net_game.opp_hp(), JSON.stringify(net_game.players.map(func(p): return [p.name, p.hp]))])
 			hud.show_overlay(null)
 			net_game.next_round()
-		if hud.overlay.visible and net_game.view == "play" and m.phase != "result" and not net_game.started:
+		if (hud.overlay.visible or net_game._game_done) and net_game.view == "play" and m.phase != "result" and not net_game.started:
 			_log_line("GAME OVER " + JSON.stringify(net_game.players.map(func(p): return [p.name, p.hp, p.place])))
 			break
 	await get_tree().create_timer(1.0).timeout
@@ -1836,7 +1862,7 @@ func _next_round() -> void:
 	_show_event()
 
 # =================== партия, сохранение ===================
-var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1, "auto_next": true, "hints": {}}
+var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1, "auto_next": true, "hints": {}, "reactions": true}
 
 ## Телефон или планшет (приложение или браузер на телефоне).
 static func is_phone() -> bool:
@@ -2239,6 +2265,8 @@ func _show_pause() -> void:
 	v.add_child(_button(snd, "sound"))
 	v.add_child(_button("Правила", "rules"))
 	v.add_child(_button("Настройки", "settings"))
+	if net_game != null and net_game.view == "play":
+		v.add_child(_button("Реакции игроков: %s" % ("вкл." if bool(settings.get("reactions", true)) else "выкл."), "net_react_toggle"))
 	v.add_child(_button("Главное меню", "menu"))
 	hud.show_overlay(v)
 
