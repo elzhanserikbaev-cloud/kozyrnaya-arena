@@ -126,6 +126,7 @@ func _build_table() -> void:
 	var feltm := _mat(felt_tex, Color.WHITE if felt_tex else Color("1f5a5a"), 0.92)
 	feltm.uv1_triplanar = false
 	felt.material_override = feltm
+	_theme_mats.append(feltm)
 	felt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(felt)
 	# у цилиндра верх развёрнут не по кругу — кладём текстуру отдельным диском-плоскостью
@@ -138,6 +139,7 @@ func _build_table() -> void:
 		var tm := _mat(felt_tex, Color.WHITE, 0.88, 0.0, _tex("res://assets/table/felt_n.png"), 1.0)
 		tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		top.material_override = tm
+		_theme_mats.append(tm)
 		top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(top)
 	# деревянный борт
@@ -158,7 +160,8 @@ func _build_table() -> void:
 	inlay.mesh = t2
 	inlay.scale = Vector3(sx, 1, 1)
 	inlay.position.y = 0.09
-	inlay.material_override = _mat(null, Color("b89350"), 0.35, 0.8)
+	_inlay_mat = _mat(null, Color("b89350"), 0.35, 0.8)
+	inlay.material_override = _inlay_mat
 	add_child(inlay)
 	# основание и ножка
 	var base := MeshInstance3D.new()
@@ -629,3 +632,14 @@ func set_dark(on: bool) -> void:
 
 func screen_pos(p: Vector3) -> Vector2:
 	return camera.unproject_position(p)
+
+# ---------------- 2.8.0: оформление стола (Profile.THEMES) ----------------
+var _theme_mats: Array = []
+var _inlay_mat: StandardMaterial3D
+
+## felt — множитель цвета сукна (камень арены серый, поэтому оттенок ложится чисто), inlay — цвет вставки по борту.
+func set_theme(felt: Color, inlay: Color) -> void:
+	for mt in _theme_mats:
+		(mt as StandardMaterial3D).albedo_color = felt
+	if _inlay_mat:
+		_inlay_mat.albedo_color = inlay

@@ -36,6 +36,8 @@ func _ready() -> void:
 	hud.act.connect(_on_act)
 	table.hover_changed.connect(_on_hover)
 	hud.overlay_changed.connect(_on_overlay_changed)
+	Profile.unlocked.connect(_on_achievement)
+	apply_theme()
 	m = Match.new(-1, true)
 	m.new_game("normal")
 	_sync_all(false)
@@ -1626,6 +1628,9 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 						else:
 							await _wait(0.3)
 			"hit":
+				if String(_slot_map.get(int(e.src), "")).begins_with("p:"):
+					var su = b.unit(int(e.src))
+					if su: Profile.add_damage(String(su.id), int(e.amount))
 				var t := _card_at_slot(int(e.tgt))
 				if t:
 					var src := _card_at_slot(int(e.src))
@@ -1752,6 +1757,9 @@ func _mm(b, slot: int) -> int:
 	return int(u.mm) if u else 100
 
 func _after_battle(res: Dictionary) -> void:
+	Profile.record_round(m.p, int(m.ai.hp), res, int(res.get("round", m.round_n)), _enemy_name())
+	if String(res.get("over", "")) != "":
+		Profile.end_game(String(res.over))
 	for k in cards:
 		(cards[k] as Card3D).reset_pose()
 	_sync_cards(true)
@@ -1766,6 +1774,9 @@ func _after_battle(res: Dictionary) -> void:
 
 ## Итог раунда в сетевой игре (данные от ведущего).
 func _after_battle_net(r: Dictionary) -> void:
+	if String(Profile.cur.get("mode", "")) != "net":
+		Profile.start_game("net")
+	Profile.record_round(m.p, int(r.get("opp_hp", 0)), r, m.round_n, String(r.get("opp_name", "")))
 	for k in cards:
 		var c: Card3D = cards[k]
 		c.reset_pose()
@@ -1884,6 +1895,7 @@ func _new_game(diff: String) -> void:
 	cards.clear()
 	m = Match.new(-1, true)
 	m.new_game(diff)
+	Profile.start_game("solo", diff)
 	sel_uid = -1; hand_sel = -1
 	hud.clear_log()
 	_sync_all()
@@ -1894,7 +1906,9 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(m.save_state()))
+		var st: Dictionary = m.save_state()
+		st["pcur"] = Profile.cur   # 2.8.0: история партии для итогов и достижений
+		f.store_string(JSON.stringify(st))
 
 func _has_save() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):
@@ -1912,6 +1926,11 @@ func _load_game() -> void:
 	m = Match.new(-1, true)
 	if d.is_empty() or not m.load_state(d):
 		m.new_game("normal")
+	var pc = d.get("pcur", {})
+	if pc is Dictionary and not (pc as Dictionary).is_empty():
+		Profile.cur = pc
+	else:
+		Profile.start_game("solo", m.diff)
 	m.extras = true
 	_sync_all()
 	_show_event()
@@ -2331,3 +2350,16 @@ func _show_game_over(res: Dictionary) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	v.add_child(_button("Новая игра", "menu", null, "GoldButton"))
 	hud.show_overlay(v)
+
+# =================== 2.8.0: профиль, достижения, оформление ===================
+func apply_theme() -> void:
+	var th: Dictionary = Profile.theme()
+	table.set_theme(th.felt, th.inlay)
+
+func _on_achievement(id: String) -> void:
+	var a: Dictionary = Profile.ACH[id]
+	hud.toast("Достижение: %s — %s" % [a.n, a.d], "good")
+	Sfx.play("awaken")
+	for tid in Profile.THEMES:
+		if String(Profile.THEMES[tid].need) == id:
+			hud.toast("Открыто оформление стола: «%s» (Профиль)" % Profile.THEMES[tid].n, "good")

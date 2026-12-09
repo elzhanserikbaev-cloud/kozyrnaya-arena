@@ -15,6 +15,7 @@ Data="*res://scripts/core/data.gd"
 Net="*res://scripts/net/net.gd"
 CardFaces="*res://scripts/game/card_faces.gd"
 Sfx="*res://scripts/game/sfx.gd"
+Profile="*res://scripts/game/profile.gd"
 
 [display]
 window/size/viewport_width=1600
