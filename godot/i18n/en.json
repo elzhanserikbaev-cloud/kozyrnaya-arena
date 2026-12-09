@@ -486,7 +486,6 @@
 	"Покерные руки из героев": "Poker hands made of heroes",
 	"партий %d  ·  побед %d  ·  достижений %d/%d": "matches %d  ·  wins %d  ·  achievements %d/%d",
 	"Продолжить  ·  раунд %d": "Continue  ·  round %d",
-	"Играть против ИИ": "Play vs AI",
 	"Играть": "Play",
 	"Головоломки": "Puzzles",
 	"Обучение": "Tutorial",
@@ -499,7 +498,6 @@
 	"как «Тяжёлый», но считает шансы рук и докупает нужные карты": "like “Hard”, but calculates hand odds and buys the cards it needs",
 	"Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола.": "Choose an opponent. Wins against “Hard” and “Cardsharp” unlock new table styles.",
 	"  ·  побед %d из %d": "  ·  %d of %d won",
-	"Партий против ИИ: %d · побед: %d%s · лучшая партия: %d раундов\nСетевых партий: %d · первых мест: %d": "Matches vs AI: %d · wins: %d%s · best match: %d rounds\nOnline matches: %d · first places: %d",
 	"\nПобеды по соперникам: ": "\nWins by opponent: ",
 	"\nЧаще всего в бою: ": "\nMost played: ",
 	"Итоги последней партии — графики": "Last match summary — charts",
@@ -510,7 +508,6 @@
 	"откроет: «%s»": "unlocked by: “%s”",
 	"ПОСЛЕДНИЕ ПАРТИИ": "RECENT MATCHES",
 	"Сеть, место %d из %d": "Online, place %d of %d",
-	"ИИ «%s»": "AI “%s”",
 	"%s · %s · %s · %d раундов · лучшая рука: %s": "%s · %s · %s · %d rounds · best hand: %s",
 	"Статистики пока нет — сыграйте партию.": "No stats yet — play a match.",
 	"Очки здоровья по раундам": "HP by round",
@@ -553,7 +550,6 @@
 	"у головоломки 1 есть решение": "puzzle 1 has a solution",
 	"головоломка 1 решена": "puzzle 1 solved",
 	"Первый банк": "First Pot",
-	"Выиграть партию против ИИ.": "Win a match against the AI.",
 	"Завсегдатай": "Regular",
 	"Сыграть 10 партий.": "Play 10 matches.",
 	"Тяжёлый случай": "Hard Case",
@@ -810,5 +806,9 @@
 	"Иконки героев и магии — game-icons.net, лицензия CC BY 3.0 (creativecommons.org/licenses/by/3.0). Авторы: %s. Иконки перекрашены и дорисованы.": "Hero and magic icons — game-icons.net, CC BY 3.0 license (creativecommons.org/licenses/by/3.0). Authors: %s. Icons were recolored and redrawn.",
 	"Шрифты — %s, лицензия SIL Open Font License 1.1.": "Fonts — %s, SIL Open Font License 1.1.",
 	"Камера — Phantom Camera (Marcus Skov), лицензия MIT.": "Camera — Phantom Camera (Marcus Skov), MIT license.",
-	"Движок — Godot Engine, лицензия MIT:": "Engine — Godot Engine, MIT license:"
+	"Движок — Godot Engine, лицензия MIT:": "Engine — Godot Engine, MIT license:",
+	"Играть с ботами": "Play vs Bots",
+	"Партий с ботами: %d · побед: %d%s · лучшая партия: %d раундов\nСетевых партий: %d · первых мест: %d": "Matches vs bots: %d · wins: %d%s · best match: %d rounds\nOnline matches: %d · first places: %d",
+	"Бот «%s»": "Bot “%s”",
+	"Выиграть партию против ботов.": "Win a match against the bots."
 }

@@ -13,15 +13,16 @@ func _init() -> void:
 			var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(p))
 			if not d is Dictionary:
 				print(lang, ": битый JSON ", p); continue
-			all.merge(d, true)
+			for k in d:
+				all[_un(k)] = d[k]
 		var missing := 0
 		var badph := 0
 		var out := {}
 		for e in src:
 			var ru: String = e.ru
-			if not all.has(ru):
+			if not all.has(ru) and not all.has(_un(ru)):
 				missing += 1
-				if missing <= 3: print("  ", lang, " нет: ", ru.left(60))
+				if lang == "en" and not FileAccess.get_file_as_string("res://i18n/extra.json").contains(ru.left(30)): print("  нет перевода: ", ru.left(90))
 				continue
 			var tr := String(all[ru])
 			var a := ph.search_all(ru).map(func(m): return m.get_string())

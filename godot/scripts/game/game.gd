@@ -2477,7 +2477,7 @@ func _show_start() -> void:
 	var items: Array = []
 	if not sv.is_empty():
 		items.append([L.f("Продолжить  ·  раунд %d", int(sv.round)) if style != 2 else L.t("Продолжить"), "continue", true])
-	items.append([L.t("Играть против ИИ"), "play_menu", sv.is_empty()])
+	items.append([L.t("Играть с ботами"), "play_menu", sv.is_empty()])
 	items.append([L.t("Играть"), "friends", false])
 	items.append([L.t("Головоломки") + ("" if solved == 0 or style == 2 else "  ·  %d/%d" % [solved, Puzzles.count()]), "puzzles", false])
 	if not bool(settings.tutorial_done):
@@ -2668,7 +2668,7 @@ func _back(action: String) -> Control:
 
 ## «Играть против ИИ»: выбор соперника.
 func _show_play_menu() -> void:
-	var v := _page(L.t("Играть против ИИ"), L.t("Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола."))
+	var v := _page(L.t("Играть с ботами"), L.t("Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола."))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -2707,7 +2707,7 @@ func _show_profile() -> void:
 	sc.add_child(list)
 	var pd: Dictionary = Profile.data
 	var g: int = int(pd.games)
-	var stats := L.t("Партий против ИИ: %d · побед: %d%s · лучшая партия: %d раундов\nСетевых партий: %d · первых мест: %d") % [g, int(pd.wins),
+	var stats := L.t("Партий с ботами: %d · побед: %d%s · лучшая партия: %d раундов\nСетевых партий: %d · первых мест: %d") % [g, int(pd.wins),
 		(" (%d%%)" % roundi(100.0 * int(pd.wins) / g)) if g > 0 else "", int(pd.best_round), int(pd.net_games), int(pd.net_wins)]
 	var diffs: Array = []
 	for d in Data.DIFF_KEYS:
@@ -2781,7 +2781,7 @@ func _show_profile() -> void:
 		list.add_child(_ink(L.t("ПОСЛЕДНИЕ ПАРТИИ"), 16, "HeaderLabel"))
 		for h in hist.slice(0, 10):
 			var when := Time.get_datetime_string_from_unix_time(int(h.t) + int(Time.get_time_zone_from_system().bias) * 60).replace("T", " ").substr(0, 16)
-			var what: String = (L.f("Сеть, место %d из %d", [int(h.place), int(h.players)])) if h.mode == "net" else (L.f("ИИ «%s»", Data.DIFFN.get(String(h.diff), "?")))
+			var what: String = (L.f("Сеть, место %d из %d", [int(h.place), int(h.players)])) if h.mode == "net" else (L.f("Бот «%s»", Data.DIFFN.get(String(h.diff), "?")))
 			var res: String = {"win": L.t("победа"), "lose": L.t("поражение"), "draw": L.t("ничья")}.get(String(h.result), "")
 			list.add_child(_ink(L.f("%s · %s · %s · %d раундов · лучшая рука: %s", [when, what, res, int(h.rounds), Data.HANDS.get(String(h.hand), Data.HANDS.high).n]), 15))
 	v.add_child(sc)
