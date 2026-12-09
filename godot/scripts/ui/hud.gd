@@ -65,6 +65,11 @@ var hint: PanelContainer
 var hint_lbl: Label
 var toasts: VBoxContainer
 signal overlay_changed(shown: bool)
+signal title_changed(on: bool)
+var title_mode := false
+var hand_col: VBoxContainer
+var overlay_cc: CenterContainer
+var title_shade: TextureRect
 var overlay: Control
 var overlay_panel: PanelContainer
 var banner: Label
@@ -513,6 +518,7 @@ func _build_hand() -> void:
 	var v := VBoxContainer.new()
 	v.position = Vector2(16, TOP_H + 10)
 	root.add_child(v)
+	hand_col = v
 	hand_title = _label("Рука магии 0/5", "HeaderLabel", 16)
 	v.add_child(hand_title)
 	hand_box = HBoxContainer.new()
@@ -574,8 +580,28 @@ func _build_misc() -> void:
 	dim.color = Color(0.04, 0.03, 0.05, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(dim)
+	# титульный экран: тёмный градиент слева под меню, стол справа остаётся ярким
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.03, 0.02, 0.04, 0.78))
+	gr.set_color(1, Color(0.03, 0.02, 0.04, 0.0))
+	gr.add_point(0.45, Color(0.03, 0.02, 0.04, 0.55))
+	gt.gradient = gr
+	gt.fill_to = Vector2(1, 0)
+	gt.width = 256
+	gt.height = 4
+	title_shade = TextureRect.new()
+	title_shade.texture = gt
+	title_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	title_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_shade.anchor_right = 0.75
+	title_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_shade.visible = false
+	overlay.add_child(title_shade)
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay_cc = cc
 	overlay.add_child(cc)
 	overlay_panel = PanelContainer.new()
 	overlay_panel.theme_type_variation = "ParchmentPanel"
@@ -1113,10 +1139,41 @@ func show_overlay(content: Control, dim := true) -> void:
 	for c in overlay_panel.get_children():
 		c.queue_free()
 	overlay.visible = content != null
-	(overlay.get_child(0) as ColorRect).visible = dim
+	var t := content != null and (content.has_meta("title") or (title_mode and content.has_meta("menu_page")))
+	(overlay.get_child(0) as ColorRect).visible = dim and not t
+	set_title(t)
 	if content:
 		overlay_panel.add_child(content)
 	overlay_changed.emit(overlay.visible)
+
+## Титульный экран (2.8.0): интерфейс партии спрятан, меню слева, справа камера облетает стол.
+var _title_vis := {}
+var _title_tw: Tween
+
+func set_title(on: bool) -> void:
+	if on == title_mode:
+		return
+	title_mode = on
+	if _title_tw and _title_tw.is_valid():
+		_title_tw.kill()
+	var nodes: Array = [top, side, bottom, hand_col, right_col, table_box, banner]
+	if on:
+		_title_vis.clear()
+		for n: Control in nodes:
+			_title_vis[n] = [n.visible, n.modulate.a]
+			n.visible = false
+
+	else:
+		_title_tw = create_tween().set_parallel(true)
+		for n: Control in nodes:
+			var st: Array = _title_vis.get(n, [true, 1.0])
+			n.visible = bool(st[0])
+			n.modulate.a = 0.0
+			_title_tw.tween_property(n, "modulate:a", float(st[1]), 0.45).set_delay(0.3)
+	overlay_cc.anchor_right = 0.5 if on else 1.0
+	title_shade.visible = on
+	overlay_cc.offset_left = 30.0 if on else 0.0
+	title_changed.emit(on)
 
 func feeding(on: bool) -> void:
 	for n in [top, side, bottom, hand_box]:

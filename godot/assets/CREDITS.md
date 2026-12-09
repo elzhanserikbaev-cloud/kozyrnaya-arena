@@ -18,3 +18,6 @@ Fonts downloaded from https://github.com/google/fonts.
 
 ## Музыка
 Оригинальная, синтезирована для игры (numpy): `menu.ogg` — `godot/tools/music/compose.py`, `game.ogg` — `godot/tools/music/action.py`, ре минор, общая тема.
+
+## Код
+- Phantom Camera v0.12.1.1 — Marcus Skov (ramokz), MIT. github.com/ramokz/phantom-camera. Папка godot/addons/phantom_camera (без примеров и C#).

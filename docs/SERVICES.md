@@ -20,7 +20,8 @@
 | **TURN (coturn)** — онлайн через строгий NAT/мобильный интернет | `server/coturn/` | VPS → заполнить turnserver.conf → `docker compose up -d` → секция `turn` | `Net._new_conn` берёт `Services.ice_servers(ICE_SERVERS)`; без TURN — те же STUN Google |
 | **Отчёты об ошибках (Sentry / GlitchTip)** | `scripts/core/crash_report.gd` | создать проект в Sentry (или свой GlitchTip) → DSN → секция `crash_report` | Logger (Godot 4.5+) ловит ошибки, отправляет envelope; без DSN файл даже не загружается. Не шлёт имя игрока и IP |
 | **Nakama** (подбор, рейтинги) | `server/nakama/` | поднять сервер; клиент: аддон nakama-godot (github.com/heroiclabs/nakama-godot) | только адрес в секции `nakama`; клиентский код не написан |
-| **GUT / Phantom Camera / Beehave / LimboAI** | `godot/tools/addons/fetch_addons.sh` | `bash godot/tools/addons/fetch_addons.sh gut` → включить плагин в настройках проекта | ничего не скачано |
+| **Phantom Camera** (MIT) | `godot/addons/phantom_camera` (v0.12.1.1) | **включён** | камеры «игра», «бой», «меню» в `table3d.gd`; примеры и C# удалены, panel/inspector/fonts исключены из сборки |
+| **GUT / Beehave / LimboAI** | `godot/tools/addons/fetch_addons.sh` | `bash godot/tools/addons/fetch_addons.sh gut` → включить плагин в настройках проекта | не скачано |
 | **ComfyUI, Upscayl, Material Maker, Krita** | `godot/tools/art/` | см. README.md там | промпты, в т.ч. Ледяной король |
 | **itch.io (butler)** | `.github/workflows/itch.yml` | секрет `BUTLER_API_KEY` + переменная `ITCH_GAME` → запустить вручную | запускается только кнопкой |
 

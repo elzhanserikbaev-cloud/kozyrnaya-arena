@@ -36,6 +36,7 @@ func _ready() -> void:
 	hud.act.connect(_on_act)
 	table.hover_changed.connect(_on_hover)
 	hud.overlay_changed.connect(_on_overlay_changed)
+	hud.title_changed.connect(func(on: bool): table.set_view("menu" if on else ("battle" if in_battle else "play")))
 	Profile.unlocked.connect(_on_achievement)
 	apply_theme()
 	m = Match.new(-1, true)
@@ -1523,6 +1524,8 @@ func _fight() -> void:
 ## step_source — Callable, возвращающий массив событий следующего хода (для сети); по умолчанию b.step().
 func _play_battle(b, my_tag: String, step_source: Callable = Callable()) -> void:
 	in_battle = true
+	if not hud.title_mode:
+		table.set_view("battle")
 	skip_battle = false
 	sel_uid = -1
 	hand_sel = -1
@@ -1573,6 +1576,8 @@ func _play_battle(b, my_tag: String, step_source: Callable = Callable()) -> void
 		_update_bars(b)
 		await _wait(0.25)
 	in_battle = false
+	if not hud.title_mode:
+		table.set_view("play")
 	targeting = false
 	_boss_slot = -1
 	hud.hide_boss_bar()
@@ -2117,6 +2122,7 @@ func _show_settings() -> void:
 	v.add_child(an)
 	var in_game: bool = (net_game != null and net_game.view == "play") or (m.phase != "over" and (m.round_n > 1 or not Rules.all_units(m.p).is_empty()))
 	v.add_child(_button("Готово", "pause" if in_game else "menu", null, "GoldButton"))
+	v.set_meta("menu_page", true)
 	hud.show_overlay(v)
 
 ## Справочник: все легенды (способности по ★) и Стражи арены (раунды, свита, ярость).
@@ -2169,6 +2175,7 @@ func _show_codex() -> void:
 		list.add_child(at)
 	v.add_child(sc)
 	v.add_child(_button("Назад", "menu" if not in_battle and m.round_n <= 1 and m.phase == "shop" and Rules.all_units(m.p).is_empty() else "close", null, "GoldButton"))
+	v.set_meta("menu_page", true)
 	hud.show_overlay(v)
 
 func _codex_row(tex: Texture2D, title: String, body: String, col: Color) -> Control:
@@ -2201,6 +2208,7 @@ func _show_rules() -> void:
 	v.add_child(_ink("Правила", 34, "TitleLabel"))
 	v.add_child(sc)
 	v.add_child(_button("Понятно", "close", null, "GoldButton"))
+	v.set_meta("menu_page", true)
 	hud.show_overlay(v)
 
 func _show_result(res: Dictionary) -> void:
@@ -2412,42 +2420,61 @@ func _tile(title: String, sub: String, action: String, arg: Variant = null, vari
 	b.add_child(vb)
 	return b
 
-## Главное меню (2.8.0): крупные плитки «Играть», «С друзьями», «Головоломки», строка профиля.
+## Главное меню (2.8.0): титульный экран — интерфейс партии спрятан, меню слева, камера облетает стол.
 func _show_start() -> void:
 	Sfx.music("menu")
 	var v := _vbox(12)
 	var logo := TextureRect.new()
 	logo.texture = UiTheme.icon("title_logo")
 	if logo.texture:
-		logo.custom_minimum_size = Vector2(520, 140)
+		logo.custom_minimum_size = Vector2(560, 150)
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		v.add_child(logo)
+		# логотип мягко «дышит» светом
+		var lt := logo.create_tween().set_loops()
+		lt.tween_property(logo, "modulate", Color(1.12, 1.08, 1.0), 2.2).set_trans(Tween.TRANS_SINE)
+		lt.tween_property(logo, "modulate", Color.WHITE, 2.2).set_trans(Tween.TRANS_SINE)
 	else:
 		var t := _ink("Козырная Арена", 52, "TitleLabel")
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(t)
 	var fan := HBoxContainer.new()
 	fan.alignment = BoxContainer.ALIGNMENT_CENTER
-	fan.add_theme_constant_override("separation", -34)
+	fan.add_theme_constant_override("separation", -38)
+	fan.custom_minimum_size.y = 168
 	var fan_cards := [["spadequeen", 2], ["countess", 2], ["reaper", 3], ["blooddemon", 3], ["mercqueen", 2]]
 	for i in fan_cards.size():
 		var tr := TextureRect.new()
 		tr.texture = CardFaces.face(fan_cards[i][0], fan_cards[i][1])
-		tr.custom_minimum_size = Vector2(98, 137)
+		tr.custom_minimum_size = Vector2(112, 157)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.pivot_offset = Vector2(49, 190)
-		tr.rotation = deg_to_rad((i - 2) * 9)
+		tr.pivot_offset = Vector2(56, 215)
+		var r0 := deg_to_rad((i - 2) * 9)
+		tr.rotation = r0
+		# веер чуть покачивается, у каждой карты своя фаза
+		var ft := tr.create_tween().set_loops()
+		ft.tween_interval(0.35 * i)
+		ft.tween_property(tr, "rotation", r0 + deg_to_rad(1.6), 1.9).set_trans(Tween.TRANS_SINE)
+		ft.tween_property(tr, "rotation", r0 - deg_to_rad(1.0), 1.9).set_trans(Tween.TRANS_SINE)
+		ft.tween_property(tr, "rotation", r0, 1.2).set_trans(Tween.TRANS_SINE)
 		fan.add_child(tr)
 	v.add_child(fan)
-	# строка профиля
+	# строка профиля: числа выделены золотом
 	var pd: Dictionary = Profile.data
 	var games: int = int(pd.games) + int(pd.net_games)
-	var line := "Покерные руки из героев, союзы стихий и классов, Стражи арены и легенды."
+	var pl := RichTextLabel.new()
+	pl.bbcode_enabled = true
+	pl.fit_content = true
+	pl.scroll_active = false
+	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	pl.add_theme_font_size_override("normal_font_size", 16)
+	pl.add_theme_color_override("default_color", Color(0.86, 0.82, 0.74))
+	var g := "[color=#f2c75c]%s[/color]"
 	if games > 0:
-		line = "Партий: %d · побед над ИИ: %d · первых мест в сети: %d · достижений: %d из %d" % [games, int(pd.wins), int(pd.net_wins), Profile.ach_count(), Profile.ACH.size()]
-	var pl := _ink(line, 16, "MutedLabel")
-	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl.text = "[center]Партий %s  ·  побед над ИИ %s  ·  первых мест в сети %s  ·  достижений %s из %d[/center]" % [g % games, g % int(pd.wins), g % int(pd.net_wins), g % Profile.ach_count(), Profile.ACH.size()]
+	else:
+		pl.text = "[center]Покерные руки из героев, союзы стихий и классов, Стражи арены и легенды.[/center]"
 	v.add_child(pl)
 	var sv := _has_save()
 	if not sv.is_empty():
@@ -2463,7 +2490,7 @@ func _show_start() -> void:
 	var t3 := _tile("Головоломки", "решено %d из %d" % [solved, Puzzles.count()], "puzzles", null, "WoodButton", 0, 92)
 	for t in [t1, t2, t3]:
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.custom_minimum_size.x = 210
+		t.custom_minimum_size.x = 200
 		row.add_child(t)
 	v.add_child(row)
 	var misc := HBoxContainer.new()
@@ -2476,7 +2503,17 @@ func _show_start() -> void:
 	var ver := _ink("версия %s" % String(ProjectSettings.get_setting("application/config/version", "")), 13, "MutedLabel")
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v.add_child(ver)
+	v.set_meta("title", true)
+	var first := not hud.title_mode
 	hud.show_overlay(v)
+	# появление: блоки меню по очереди проявляются и чуть поднимаются
+	if first:
+		for i in v.get_child_count():
+			var c := v.get_child(i) as Control
+			c.modulate.a = 0.0
+			var at := c.create_tween()
+			at.tween_interval(0.08 * i + 0.1)
+			at.tween_property(c, "modulate:a", 1.0, 0.35)
 
 const DIFF_ABOUT := {"easy": "редко обновляет витрину, магию берёт через раунд", "normal": "честный соперник без бонусов",
 	"hard": "+2 золота за раунд, тратит деньги на поиск карт", "shark": "как «Тяжёлый», но считает шансы рук и докупает нужные карты"}
@@ -2497,6 +2534,7 @@ func _show_play_menu() -> void:
 		grid.add_child(t)
 	v.add_child(grid)
 	v.add_child(_button("Назад", "menu"))
+	v.set_meta("title", true)
 	hud.show_overlay(v)
 
 # ---------------- профиль ----------------
@@ -2601,6 +2639,7 @@ func _show_profile() -> void:
 			var res: String = {"win": "победа", "lose": "поражение", "draw": "ничья"}.get(String(h.result), "")
 			list.add_child(_ink("%s · %s · %s · %d раундов · лучшая рука: %s" % [when, what, res, int(h.rounds), Data.HANDS.get(String(h.hand), Data.HANDS.high).n], 15))
 	v.add_child(sc)
+	v.set_meta("title", true)
 	hud.show_overlay(v)
 
 # ---------------- итоги партии с графиками ----------------
@@ -2655,6 +2694,7 @@ func _show_stats(g: Dictionary, back := "menu") -> void:
 	v.add_child(_ink("Итоги партии", 34, "TitleLabel"))
 	v.add_child(_stats_block(g))
 	v.add_child(_button("Назад", back, null, "GoldButton"))
+	v.set_meta("menu_page", true)
 	hud.show_overlay(v)
 
 # ---------------- головоломки ----------------
@@ -2674,6 +2714,7 @@ func _show_puzzles() -> void:
 		grid.add_child(_tile("%d. %s" % [i + 1, p.n], "решено ✓" if done else "поле: %d героя" % Puzzles.cap(p) if Puzzles.cap(p) < 5 else "поле: 5 героев", "puzzle", i, "GoldButton" if done else "", 330, 66))
 	v.add_child(grid)
 	v.add_child(_button("Назад", "menu"))
+	v.set_meta("title", true)
 	hud.show_overlay(v)
 
 func _start_puzzle(i: int) -> void:
@@ -2755,6 +2796,7 @@ func _show_friends() -> void:
 	if Net.has_method("lan_supported") and Net.lan_supported():
 		v.add_child(_tile("По локальной сети", "все в одной Wi-Fi сети", "net", "lan", "WoodButton", 520, 74))
 	v.add_child(_button("Назад", "menu"))
+	v.set_meta("title", true)
 	hud.show_overlay(v)
 
 ## Автотест 2.8.0 (окно за экраном): меню, «Играть», профиль, головоломка (решение перебором), итоги с графиками.

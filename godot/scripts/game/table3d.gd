@@ -440,7 +440,9 @@ func shake_amount() -> float:
 	return _shake
 
 func _process(delta: float) -> void:
-	if camera and _shake > 0.0:
+	if view == "menu":
+		_update_menu_cam(delta)
+	if camera and _shake > 0.0 and view != "menu":
 		_shake = move_toward(_shake, 0.0, delta * 0.4)
 		if _shake <= 0.0:
 			camera.h_offset = _cam_off.x
@@ -523,15 +525,76 @@ func highlight_slot(name_: String, level: float) -> void:
 	else:
 		s.mat.albedo_color = Color(c.r, c.g, c.b, c.a * level)
 
+## Камеры (2.8.0, аддон Phantom Camera): настоящая камера одна, ею управляет PhantomCameraHost.
+## Виртуальные камеры: «игра» (вращение и приближение мышью), «бой» (чуть ближе к арене),
+## «меню» (медленный облёт стола за главным меню). Переход между ними — плавный.
+var pcam_play: PhantomCamera3D
+var pcam_battle: PhantomCamera3D
+var pcam_menu: PhantomCamera3D
+var view := "play"
+var _menu_t := 0.0
+const PRI := {"play": 10, "battle": 20, "menu": 30}
+const MENU_DIST := 19.0
+
+func _new_pcam(n: String, dur: float) -> PhantomCamera3D:
+	var p := PhantomCamera3D.new()
+	p.name = n
+	p.tween_on_load = false
+	var tw := PhantomCameraTween.new()
+	tw.duration = dur
+	tw.transition = PhantomCameraTween.TransitionType.SINE
+	tw.ease = PhantomCameraTween.EaseType.EASE_IN_OUT
+	p.tween_resource = tw
+	var cr := Camera3DResource.new()
+	cr.fov = 40.0
+	cr.near = 0.1
+	cr.far = 200.0
+	p.camera_3d_resource = cr
+
+	add_child(p)
+	return p
+
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.fov = 40.0
 	camera.near = 0.1
 	camera.far = 200
 	add_child(camera)
+	var host := PhantomCameraHost.new()
+	camera.add_child(host)
+	pcam_play = _new_pcam("PCamPlay", 0.9)
+	pcam_battle = _new_pcam("PCamBattle", 1.1)
+	pcam_menu = _new_pcam("PCamMenu", 1.6)
+	pcam_menu.camera_3d_resource.fov = 36.0
+	pcam_play.priority = PRI.play
 	_update_camera()
 	get_viewport().size_changed.connect(_frame)
 	_frame()
+
+## Вид: "play" — магазин, "battle" — бой, "menu" — главное меню.
+func set_view(v: String) -> void:
+	if v == view or not PRI.has(v):
+		return
+	view = v
+	_set_pri(pcam_battle, PRI.battle if v == "battle" else 0)
+	_set_pri(pcam_menu, PRI.menu if v == "menu" else 0)
+	if v == "menu":
+		_menu_t = 0.0
+		_update_menu_cam(0.0)
+
+func _set_pri(p: PhantomCamera3D, v: int) -> void:
+	if p.priority != v:
+		p.priority = v
+
+func _update_menu_cam(delta: float) -> void:
+	_menu_t += delta
+	# неспешно качается вокруг стола (полный размах ±35° за ~70 с), чуть поднимается и опускается
+	var yaw := 0.6 * sin(_menu_t * TAU / 70.0) + 0.35
+	var pitch := 0.88 + 0.06 * sin(_menu_t * TAU / 47.0)
+	var dist := MENU_DIST
+	var tgt := Vector3(0, 0, 0.6)
+	var pos := tgt + Vector3(sin(yaw) * sin(pitch), cos(pitch), cos(yaw) * sin(pitch)) * dist
+	pcam_menu.global_transform = Transform3D(Basis.looking_at(tgt - pos, Vector3.UP), pos)
 
 func _frame() -> void:
 	var vs := get_viewport().get_visible_rect().size
@@ -546,14 +609,30 @@ func _frame() -> void:
 	var cx := (free_w * 0.5) / vs.x - 0.5
 	var cy := (top_px + free_h * 0.5) / vs.y - 0.5
 	var half_h := tan(deg_to_rad(camera.fov * 0.5)) * cam_dist
-	camera.h_offset = -cx * 2.0 * half_h * a
-	camera.v_offset = cy * 2.0 * half_h
-	_cam_off = Vector2(camera.h_offset, camera.v_offset)
+	_cam_off = Vector2(-cx * 2.0 * half_h * a, cy * 2.0 * half_h)
+	for p: PhantomCamera3D in [pcam_play, pcam_battle]:
+		p.camera_3d_resource.h_offset = _cam_off.x
+		p.camera_3d_resource.v_offset = _cam_off.y
+	# меню стоит слева — стол смещаем вправо
+	var mh := tan(deg_to_rad(pcam_menu.camera_3d_resource.fov * 0.5)) * MENU_DIST
+	pcam_menu.camera_3d_resource.h_offset = -0.23 * 2.0 * mh * a
+	if view != "menu":
+		camera.h_offset = _cam_off.x
+		camera.v_offset = _cam_off.y
 
 func _update_camera() -> void:
 	var off := Vector3(sin(cam_yaw) * sin(cam_pitch), cos(cam_pitch), cos(cam_yaw) * sin(cam_pitch)) * cam_dist
-	camera.position = cam_target + off
-	camera.look_at(cam_target, Vector3.UP)
+	var t := Transform3D(Basis.looking_at(-off, Vector3.UP), cam_target + off)
+	pcam_play.global_transform = t
+	# бой: на 12% ближе и чуть ниже — арена крупнее, но стол целиком в кадре
+	var bp := clampf(cam_pitch - 0.06, 0.25, 1.1)
+	var boff := Vector3(sin(cam_yaw) * sin(bp), cos(bp), cos(cam_yaw) * sin(bp)) * cam_dist * 0.88
+	var btgt := cam_target + Vector3(0, 0, -0.25)
+	pcam_battle.global_transform = Transform3D(Basis.looking_at(-boff, Vector3.UP), btgt + boff)
+	if view == "play" and not camera.is_inside_tree():
+		camera.transform = t
+	elif view == "play":
+		camera.global_transform = t
 
 # ---------- ввод ----------
 var _rot_drag := false
