@@ -45,7 +45,7 @@ static func arrange(side: Dictionary) -> void:
 	for st: Array in combos(cand, k):
 		if Rules.legend_count(st) > Rules.LEGEND_BOARD_MAX:
 			continue
-		var ti: Dictionary = Rules.team_info(st)
+		var ti: Dictionary = Rules.team_info(st, Rules.augs_of(side))
 		var H: Dictionary = D.HANDS[ti["hand"]]
 		var sum: float = 0.0
 		for u: Dictionary in st:
@@ -54,6 +54,10 @@ static func arrange(side: Dictionary) -> void:
 		var lv: Dictionary = ti["tl"]["lv"]
 		for s: String in lv:
 			sc *= 1.0 + float(lv[s]) * 0.06
+		var clv: Dictionary = ti["cl"]["lv"]   # 2.8.0: союзы классов (в классике всегда 0)
+		for c: String in clv:
+			if int(clv[c]) > 0:
+				sc *= 1.0 + float(clv[c]) * 0.04 * float(ti["cl"]["n"][c]) / 2.0
 		if sc > best_score:
 			best_score = sc
 			best = st
@@ -99,8 +103,13 @@ static func arrange(side: Dictionary) -> void:
 		fd["n"] = int(fd["n"]) + 1
 		bench[i] = null
 
-static func _shop_once(side: Dictionary, rng: Rng) -> void:
-	for id: String in Rules.roll_shop(int(side["level"]), side, rng):
+static func _shop_once(side: Dictionary, rng: Rng, smart: bool = false) -> void:
+	# «Шулер» (2.8.0): знает, каких карт не хватает до стрита/флеша/фулл-хауса, и берёт их в первую очередь
+	var draws: Array = Rules.draw_ids(side, D.ODDS[int(side["level"])]) if smart else []
+	var offer: Array = Rules.roll_shop(int(side["level"]), side, rng)
+	if smart:
+		offer = Rules.ssort(offer, func(a: String, b: String) -> float: return float((1 if draws.has(b) else 0) - (1 if draws.has(a) else 0)))
+	for id: String in offer:
 		var d: Dictionary = D.HEROES[id]
 		var cost: int = d["c"]
 		if int(side["gold"]) < cost:
@@ -110,7 +119,7 @@ static func _shop_once(side: Dictionary, rng: Rng) -> void:
 		for u: Dictionary in all:
 			if u["id"] == id and int(u["star"]) < 3:
 				owned += 1
-		var want: bool = owned > 0 or all.size() < Rules.cap_of(int(side["level"])) + 2 or cost >= mini(5, int(side["level"]) - 1)
+		var want: bool = owned > 0 or all.size() < Rules.cap_of(int(side["level"])) + 2 or cost >= mini(5, int(side["level"]) - 1) or draws.has(id)
 		if not want:
 			continue
 		var res: Dictionary = Rules.gain_unit(side, Rules.new_unit(id))
@@ -135,14 +144,15 @@ static func take_turn(side: Dictionary, round_n: int, diff: String, rng: Rng) ->
 	while int(side["level"]) < target and int(side["level"]) < 8 and int(side["gold"]) >= 4:
 		side["gold"] = int(side["gold"]) - 4
 		Rules.add_xp(side, 4)
-	_shop_once(side, rng)
-	var keep: int = 14 if diff == "hard" else (20 if round_n >= 10 else 30)
+	var smart: bool = diff == "shark"
+	_shop_once(side, rng, smart)
+	var keep: int = 10 if smart else (14 if diff == "hard" else (20 if round_n >= 10 else 30))
 	var rolls: int = 0
 	if diff != "easy":
-		while int(side["gold"]) >= keep + 2 and rolls < 8:
+		while int(side["gold"]) >= keep + 2 and rolls < (12 if smart else 8):
 			side["gold"] = int(side["gold"]) - 2
 			rolls += 1
-			_shop_once(side, rng)
+			_shop_once(side, rng, smart)
 	arrange(side)
 	magic(side, round_n, diff, rng)
 
@@ -175,6 +185,10 @@ static func magic(side: Dictionary, round_n: int, diff: String, rng: Rng) -> voi
 		side["gold"] = int(side["gold"]) - int(M["c"])
 		break
 
+## Порядок предпочтения аугментов у ИИ (больше — лучше).
+const AUG_PREF: Dictionary = {"marked": 80, "glass": 70, "eagle": 62, "warding": 60, "focus": 58, "bloodpact": 55, "elements": 50,
+	"mentor": 48, "vanguard": 46, "patron": 44, "scholar": 40, "grimoire": 38, "lucky": 30, "second_wind": 25}
+
 ## Дополнения: какую из наград (Match.pending_reward) взять. Возвращает индекс оффера.
 ## Легенда — если на поле ещё нет легенды; герой ★★ — если есть место (или он сольётся); иначе золото/магия.
 static func choose_reward(side: Dictionary, offers: Array) -> int:
@@ -200,6 +214,10 @@ static func choose_reward(side: Dictionary, offers: Array) -> int:
 				sc = 38.0 if int(side["level"]) < 8 else 0.0
 			"magic":
 				sc = 40.0 if hand_n <= 3 else 12.0
+			"aug":
+				sc = float(AUG_PREF.get(str(o.get("key", "")), 10))
+				if str(o.get("key", "")) == "second_wind" and int(side["hp"]) < 50:
+					sc = 90.0
 		if sc > best_sc:
 			best_sc = sc
 			best = i

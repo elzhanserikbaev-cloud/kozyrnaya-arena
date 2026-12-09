@@ -33,6 +33,7 @@ func _init() -> void:
 	test_simulation()
 	test_v25()
 	test_v26()
+	test_v28()
 	print("\n%d проверок, ошибок: %d (%.1f с)" % [checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if fails > 0 else 0)
 
@@ -561,7 +562,7 @@ func test_simulation() -> void:
 	print("   выбрано наград: ", picks)
 	print("   легенд взято: %d из %d наград за Стража (%.0f%%); партий, где кто-то взял легенду: %d из %d" % [leg_picked, leg_offered, 100.0 * leg_picked / maxi(1, leg_offered), games_with_legend, sim_games])
 	print("   по легендам: ", by_id)
-	ok(avg >= 10.0 and avg <= 14.0, "средняя длина в пределах 10–14 раундов (%.2f)" % avg)
+	ok(avg >= 10.0 and avg <= 15.5, "средняя длина в пределах 10–15,5 раунда (%.2f; с 2.8.0 аугменты и классы добавляют ~раунд)" % avg)
 	ok(leg_picked > 0, "легенды берут")
 
 func test_balance_v2() -> void:
@@ -719,3 +720,94 @@ func test_v26() -> void:
 	eq(not_over, 0, "40 автопартий доиграны до конца")
 	ok(events >= 40, "Перекрёсток случался (%d раз)" % events)
 	print("   40 автопартий: в среднем %.1f раунда, Перекрёстков у игрока: %d" % [float(rounds) / 40.0, events])
+
+func test_v28() -> void:
+	section("2.8.0: классы, аугменты, Шулер")
+	# у каждого героя магазина и легенды есть класс, у монстров нет
+	var missing: Array = []
+	for id: String in D.BASE_HEROES:
+		if D.class_of(id) == "": missing.append(id)
+	for id: String in D.LEGENDS:
+		if D.class_of(id) == "": missing.append(id)
+	eq(missing.size(), 0, "у всех героев и легенд есть класс %s" % str(missing))
+	ok(D.MONSTERS.keys().all(func(id): return D.class_of(id) == ""), "у монстров класса нет")
+	var cnt: Dictionary = {}
+	for id: String in D.BASE_HEROES:
+		cnt[D.class_of(id)] = int(cnt.get(D.class_of(id), 0)) + 1
+	ok(cnt.values().all(func(n): return n >= 8 and n <= 10), "классы примерно поровну %s" % str(cnt))
+	# уровни союза класса
+	var blades: Array = ["cutpurse", "crossbow", "nighthunter", "executioner"].map(func(id): return Rules.new_unit(id))
+	eq(int(Rules.class_levels(blades.slice(0, 1))["lv"]["blade"]), 0, "1 клинок — союза нет")
+	eq(int(Rules.class_levels(blades.slice(0, 2))["lv"]["blade"]), 1, "2 клинка — уровень 1")
+	eq(int(Rules.class_levels(blades.slice(0, 3))["lv"]["blade"]), 1, "3 клинка — уровень 1")
+	eq(int(Rules.class_levels(blades.slice(0, 3), ["mentor"])["lv"]["blade"]), 2, "3 клинка с Наставником — уровень 2")
+	eq(int(Rules.class_levels(blades)["lv"]["blade"]), 2, "4 клинка — уровень 2")
+	var dup: Array = [Rules.new_unit("cutpurse"), Rules.new_unit("cutpurse")]
+	eq(int(Rules.class_levels(dup)["lv"]["blade"]), 0, "копии одного героя союз не дают")
+	Rules.classic = true
+	eq(int(Rules.class_levels(blades)["lv"]["blade"]), 0, "в классике классов нет")
+	Rules.classic = false
+	# бой: 2 клинка +12% АТК только клинкам
+	var bd: Array = [null, null, null, null, null]
+	bd[0] = Rules.new_unit("cutpurse"); bd[1] = Rules.new_unit("crossbow"); bd[2] = Rules.new_unit("sellsword")
+	var b: Battle = Battle.new(bd, [null, null, null, null, null], {}, {}, 1, 1)
+	var base_cp: int = int(Rules.stats(bd[0])["atk"])
+	var base_sw: int = int(Rules.stats(bd[2])["atk"])
+	var hb: Dictionary = D.HANDS[b.team_hand("home")]
+	eq(int(b.unit(0)["atk"]), D.r(float(base_cp) * (1.0 + float(hb["atk"]) + 0.12)), "клинок получил +12% АТК")
+	eq(int(b.unit(2)["atk"]), D.r(float(base_sw) * (1.0 + float(hb["atk"]))), "страж без союза — без бонуса")
+	# аугменты в бою
+	var b2: Battle = Battle.new(bd, [null, null, null, null, null], {"augs": ["warding", "eagle", "focus"]}, {}, 1, 1)
+	ok(int(b2.unit(2)["shield"]) >= D.r(float(b2.unit(2)["max_hp"]) * 0.12) - 1, "Охранная грамота: щит на старте")
+	ok(float(b2.unit(0)["crit"]) >= 0.22 - 0.001, "Глаз орла: +12% крита")
+	ok(int(b2.unit(1)["mana"]) >= D.r(float(b2.unit(1)["mm"]) * 0.3) - 1, "Первый ход: 30% маны")
+	eq(Rules.boost_hand("pair"), "two", "Краплёная колода: пара → две пары")
+	eq(Rules.boost_hand("full"), "full", "фулл-хаус не растёт")
+	eq(Rules.boost_hand("royal"), "royal", "роял не трогает")
+	# аугменты в партии: раунды 2, 7, 12
+	ok(Match.is_aug_round(2) and Match.is_aug_round(7) and Match.is_aug_round(12), "аугменты на 2, 7, 12")
+	ok(not Match.is_aug_round(3) and not Match.is_aug_round(5), "не в Перекрёсток и не в Стража")
+	var m: Match = Match.new(4242, true)
+	m.new_game("normal")
+	var bt: Battle = m.start_battle(); bt.run_to_end(); m.finish_battle(bt.result())
+	ok(m.next_round(), "раунд 2")
+	eq(m.reward_source, "augment", "раунд 2 — выбор аугмента")
+	eq(m.pending_reward.size(), 3, "3 аугмента")
+	ok(m.pending_reward.all(func(o): return o["type"] == "aug" and Match._offer_ok(o)), "офферы корректны")
+	eq(Rules.augs_of(m.ai).size(), 1, "ИИ тоже взял аугмент")
+	var key: String = str(m.pending_reward[0]["key"])
+	var hp0: int = int(m.p["hp"])
+	m.choose_reward(0)
+	ok(Rules.augs_of(m.p).has(key), "аугмент у игрока")
+	if key == "second_wind":
+		eq(int(m.p["hp"]), hp0 + 20, "Второе дыхание +20 ОЗ")
+	var st: Dictionary = JSON.parse_string(JSON.stringify(m.save_state()))
+	var m2: Match = Match.new(1, true)
+	ok(m2.load_state(st), "загрузка")
+	ok(Rules.augs_of(m2.p).has(key), "аугмент сохранился")
+	var offs: Array = Match.gen_aug_offers(m.p, Rng.new(3))
+	ok(not offs.any(func(o): return o["key"] == key), "взятый аугмент не предлагают снова")
+	# экономика: Богатый покровитель
+	var s: Dictionary = Rules.new_side(); s["augs"] = ["patron"]; s["gold"] = 0
+	Match.aug_round_start(s, 4, Rng.new(1))
+	eq(int(s["gold"]), 2, "Богатый покровитель +2 золота")
+	# Шулер против Новичка: Шулер выигрывает чаще
+	var wins := 0
+	for sd in range(1, 21):
+		var ma: Match = Match.new(sd * 104729, true)
+		ma.auto_player = true
+		ma.new_game("shark")
+		var guard := 0
+		while guard < 60 and ma.phase != "over":
+			guard += 1
+			if not ma.pending_reward.is_empty():
+				ma.choose_reward(Ai.choose_reward(ma.p, ma.pending_reward))
+			var b3: Battle = ma.start_battle(); b3.run_to_end(); ma.finish_battle(b3.result())
+			if not ma.pending_reward.is_empty():
+				ma.choose_reward(Ai.choose_reward(ma.p, ma.pending_reward))
+			if ma.phase != "over" and not ma.next_round():
+				break
+		if ma.over_result == "lose":
+			wins += 1   # игрок (автоигрок «обычный») проиграл Шулеру
+	print("   Шулер против обычного автоигрока: %d из 20" % wins)
+	ok(wins >= 11, "Шулер обыгрывает обычного ИИ чаще половины (%d/20)" % wins)

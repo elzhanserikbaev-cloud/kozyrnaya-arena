@@ -184,11 +184,74 @@ const MAGIC: Dictionary = {
 	"guillotine": {"k": "spell", "n": "Гильотина", "i": "guillotine", "c": 4, "w": 0.8, "t": "foe", "pb": 160, "d": "Казнит врага с ОЗ ниже 30%. Иначе наносит {p} урона."},
 }
 
+## ---------------- 2.8.0: классы героев (второй признак) ----------------
+## Союз класса: 2 или 4 РАЗНЫХ героя одного класса на поле. В отличие от стихий бонус получают
+## только сами герои этого класса. В классике (Rules.classic) классов нет.
+const CLASSES: Dictionary = {
+	"blade": {"n": "Клинки", "one": "Клинок", "color": Color(0.80, 0.80, 0.86), "desc1": "клинки +12% АТК", "desc2": "клинки +25% АТК",
+		"about": "убийцы и стрелки: добивают и бьют наверняка"},
+	"guard": {"n": "Стражи", "one": "Страж", "color": Color(0.62, 0.52, 0.36), "desc1": "стражи +15% ОЗ", "desc2": "стражи +30% ОЗ",
+		"about": "щиты и тяжёлые клинки: держат линию"},
+	"mage": {"n": "Чародеи", "one": "Чародей", "color": Color(0.58, 0.42, 0.86), "desc1": "чародеи начинают с 30% маны", "desc2": "чародеи начинают с 60% маны",
+		"about": "яды, проклятия и удары по всем"},
+	"blood": {"n": "Кровь", "one": "Кровь", "color": Color(0.78, 0.18, 0.24), "desc1": "кровь лечится на 12% урона", "desc2": "кровь лечится на 25% урона",
+		"about": "вампиры и жрецы: лечат и вдохновляют"},
+}
+const CLASS_KEYS: Array = ["blade", "guard", "mage", "blood"]
+## Класс героя магазина и легенд (у монстров класса нет).
+const HERO_CLASS: Dictionary = {
+	"cutpurse": "blade", "cardsharp": "blade", "crossbow": "blade", "nighthunter": "blade", "executioner": "blade",
+	"shadowmaster": "blade", "guildkiller": "blade", "reaper": "blade", "madjester": "blade",
+	"sellsword": "guard", "gravedigger": "guard", "duelist": "guard", "halberdier": "guard", "inquisitor": "guard",
+	"blackknight": "guard", "cardinal": "guard", "gargoyle": "guard", "guildmaster": "guard", "archangel": "guard", "ancientent": "guard",
+	"spider": "mage", "bogwitch": "mage", "necro": "mage", "poisoner": "mage", "plaguedoc": "mage", "crimsonwitch": "mage",
+	"spadequeen": "mage", "tyrant": "mage", "plaguelord": "mage", "blooddemon": "mage", "frostdragon": "mage",
+	"leech": "blood", "nun": "blood", "vampire": "blood", "cultist": "blood", "bloodpriest": "blood", "werewolf": "blood",
+	"vampirecount": "blood", "deathlord": "blood", "mercqueen": "blood", "countess": "blood", "phoenix": "blood",
+}
+## Числа союза класса по уровню 0/1/2.
+const CLASS_ATK: Array = [0.0, 0.12, 0.25]
+const CLASS_HP: Array = [0.0, 0.15, 0.30]
+const CLASS_MANA: Array = [0.0, 0.30, 0.60]
+const CLASS_STEAL: Array = [0.0, 0.12, 0.25]
+
+static func class_of(id: String) -> String:
+	return str(HERO_CLASS.get(id, ""))
+
+static func class_text(c: String, lv: int) -> String:
+	if lv <= 0 or not CLASSES.has(c):
+		return ""
+	return CLASSES[c]["desc2"] if lv >= 2 else CLASSES[c]["desc1"]
+
+## ---------------- 2.8.0: аугменты (выбор пассивки на всю партию) ----------------
+## Раунды 2, 7, 12 (только дополнения, не классика). kind: "battle" — действует в бою (Battle читает info.augs),
+## "econ" — в начале раунда (Match.begin_round), "now" — сразу при выборе.
+const AUGS: Dictionary = {
+	"marked": {"n": "Краплёная колода", "kind": "battle", "d": "Покерная рука отряда считается на ступень старше (до фулл-хауса)."},
+	"vanguard": {"n": "Авангард", "kind": "battle", "d": "Герой в центральной линии: +35% ОЗ и +20% АТК."},
+	"focus": {"n": "Первый ход", "kind": "battle", "d": "Весь отряд начинает бой с 30% маны."},
+	"bloodpact": {"n": "Кровная клятва", "kind": "battle", "d": "Весь отряд лечится на 10% нанесённого урона."},
+	"glass": {"n": "Стеклянная пушка", "kind": "battle", "d": "+22% АТК всему отряду, но −10% ОЗ."},
+	"warding": {"n": "Охранная грамота", "kind": "battle", "d": "Каждый герой начинает бой со щитом 12% ОЗ."},
+	"eagle": {"n": "Глаз орла", "kind": "battle", "d": "+12% к шансу крита всем героям."},
+	"elements": {"n": "Сердце стихий", "kind": "battle", "d": "Союз стихии 2-го уровня — уже с 3 героями."},
+	"mentor": {"n": "Наставник", "kind": "battle", "d": "Союз класса 2-го уровня — уже с 3 героями."},
+	"patron": {"n": "Богатый покровитель", "kind": "econ", "d": "+2 золота в начале каждого раунда."},
+	"scholar": {"n": "Прилежный ученик", "kind": "econ", "d": "+2 опыта в начале каждого раунда."},
+	"lucky": {"n": "Счастливая витрина", "kind": "econ", "d": "Первое обновление витрины в каждом раунде — бесплатно."},
+	"grimoire": {"n": "Гримуар", "kind": "econ", "d": "Сразу 2 карты магии и ещё одна — каждый 3-й раунд."},
+	"second_wind": {"n": "Второе дыхание", "kind": "now", "d": "+20 ОЗ сразу (можно выше 100)."},
+}
+const AUG_ROUNDS: Array = [2, 7, 12]
+
 const STARM: Array = [0.0, 1.0, 1.8, 3.2]
 const XPNEED: Array = [0, 2, 4, 8, 14, 22, 34, 50, 0]
 const ODDS: Array = [null, [100, 0, 0, 0, 0], [75, 25, 0, 0, 0], [55, 35, 10, 0, 0], [40, 35, 20, 5, 0], [25, 35, 30, 10, 0], [18, 27, 35, 17, 3], [12, 20, 33, 27, 8], [5, 15, 30, 35, 15]]
-const AIBONUS: Dictionary = {"easy": -1, "normal": 0, "hard": 2}
-const DIFFN: Dictionary = {"easy": "Лёгкий", "normal": "Обычный", "hard": "Тяжёлый"}
+const AIBONUS: Dictionary = {"easy": -1, "normal": 0, "hard": 2, "shark": 2}
+## 2.8.0: «Шулер» — тот же доход, что у «Тяжёлого», но считает шансы рук: докупает карты до стрита/флеша/фулл-хауса,
+## чаще обновляет витрину и выбирает награды/аугменты под свою руку.
+const DIFFN: Dictionary = {"easy": "Новичок", "normal": "Обычный", "hard": "Тяжёлый", "shark": "Шулер"}
+const DIFF_KEYS: Array = ["easy", "normal", "hard", "shark"]
 const START_HP: int = 100
 const FEED_PCT: float = 0.15
 const FEED_MAX: int = 2

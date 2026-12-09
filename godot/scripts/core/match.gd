@@ -91,11 +91,12 @@ func begin_round(first: bool = false) -> void:
 		var lv: int = side["level"]
 		side["gold"] = int(side["gold"]) + int(inc["gold"])
 		Rules.add_xp(side, 2)
+		_aug_round_start(side)
 		if not is_ai:
 			income = inc
 			if int(side["level"]) > lv:
 				level_up = true
-	free_roll = 1 if (not first and int(p["streak"]) < 0) else 0
+	free_roll = 1 if (not first and (int(p["streak"]) < 0 or Rules.augs_of(p).has("lucky"))) else 0
 	if first or not locked:
 		shop = Rules.roll_shop(int(p["level"]), p, rng)
 		magic_shop = [Rules.roll_magic(rng), Rules.roll_magic(rng)]
@@ -107,6 +108,57 @@ func begin_round(first: bool = false) -> void:
 	if not first and has_events() and is_event_round(round_n):
 		_ai_take_reward(_gen_event_offers(ai), "event")
 		_offer_player(_gen_event_offers(p), "event")
+	elif not first and has_events() and is_aug_round(round_n):
+		_ai_take_reward(gen_aug_offers(ai, rng), "augment")
+		_offer_player(gen_aug_offers(p, rng), "augment")
+
+# ---------- 2.8.0: аугменты ----------
+
+static func is_aug_round(r: int) -> bool:
+	return D.AUG_ROUNDS.has(r)
+
+## Начало раунда (не первого): «экономические» аугменты стороны.
+func _aug_round_start(side: Dictionary) -> void:
+	aug_round_start(side, round_n, rng)
+
+static func aug_round_start(side: Dictionary, rn: int, r: Rng) -> void:
+	var augs: Array = Rules.augs_of(side)
+	if augs.is_empty():
+		return
+	if augs.has("patron"):
+		side["gold"] = int(side["gold"]) + 2
+	if augs.has("scholar") and int(side["level"]) < 8:
+		Rules.add_xp(side, 2)
+	if augs.has("grimoire") and rn % 3 == 0:
+		Rules.return_item(side, Rules.roll_magic(r))
+
+## Взять аугмент (и сразу применить «мгновенные»). Используется и ведущим сети для ботов.
+static func apply_aug(side: Dictionary, k: String, r: Rng) -> Dictionary:
+	if not side.get("augs") is Array:
+		side["augs"] = []
+	if not D.AUGS.has(k) or (side["augs"] as Array).has(k):
+		return {}
+	(side["augs"] as Array).append(k)
+	if k == "second_wind":
+		side["hp"] = int(side["hp"]) + 20
+	elif k == "grimoire":
+		Rules.return_item(side, Rules.roll_magic(r))
+		Rules.return_item(side, Rules.roll_magic(r))
+	return {"aug": k}
+
+## 3 аугмента на выбор (без уже взятых; «Прилежный ученик» — только пока уровень < 8).
+static func gen_aug_offers(side: Dictionary, r: Rng) -> Array:
+	var pool: Array = []
+	for k: String in D.AUGS:
+		if Rules.augs_of(side).has(k) or (k == "scholar" and int(side["level"]) >= 7):
+			continue
+		pool.append(k)
+	var out: Array = []
+	while out.size() < 3 and pool.size() > 0:
+		var k: String = pool[r.next_int(pool.size())]
+		pool.erase(k)
+		out.append({"type": "aug", "key": k, "title": str(D.AUGS[k]["n"]), "desc": str(D.AUGS[k]["d"]) + " Действует до конца партии."})
+	return out
 
 # ---------- 2.6.0: быстрый старт и «Перекрёсток» (только дополнения, не классика) ----------
 const START_GOLD_FAST := 8
@@ -373,8 +425,8 @@ func start_battle() -> Battle:
 	var sd: int = rng.next_seed()
 	var p_spells: Array = (p["hand"] as Array).filter(func(k: String) -> bool: return D.MAGIC[k]["k"] == "spell") if auto_player else []
 	battle = Battle.new(p["board"], ai["board"],
-		{"name": p["name"], "ai": auto_player, "hand": p_spells, "allin": p["allin"]},
-		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": ai["allin"]},
+		{"name": p["name"], "ai": auto_player, "hand": p_spells, "allin": p["allin"], "augs": Rules.augs_of(p)},
+		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": ai["allin"], "augs": Rules.augs_of(ai)},
 		sd, round_n)
 	return battle
 
@@ -542,14 +594,14 @@ func _start_monster_battle() -> Battle:
 	var sd_ai: int = rng.next_seed()
 	# соперник бьётся со своим Стражем сразу (игрок этот бой не видит)
 	var ab: Battle = Battle.new(ai["board"], (monster["board"] as Array).duplicate(true),
-		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": false},
+		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": false, "augs": Rules.augs_of(ai)},
 		{"name": monster["title"], "ai": false, "hand": [], "monster": true}, sd_ai, round_n)
 	ab.run_to_end()
 	ai_monster_result = ab.result()
 	_ai_monster_spent = ab.spent_spells("home").duplicate()
 	var p_spells: Array = (p["hand"] as Array).filter(func(k: String) -> bool: return D.MAGIC[k]["k"] == "spell") if auto_player else []
 	battle = Battle.new(p["board"], (monster["board"] as Array).duplicate(true),
-		{"name": p["name"], "ai": auto_player, "hand": p_spells, "allin": false},
+		{"name": p["name"], "ai": auto_player, "hand": p_spells, "allin": false, "augs": Rules.augs_of(p)},
 		{"name": monster["title"], "ai": false, "hand": [], "monster": true}, sd, round_n)
 	return battle
 
@@ -720,6 +772,8 @@ func choose_reward(i: int) -> Dictionary:
 
 func _apply_offer(side: Dictionary, o: Dictionary) -> Dictionary:
 	match str(o["type"]):
+		"aug":
+			return apply_aug(side, str(o["key"]), rng)
 		"xp":
 			var lv: int = int(side["level"])
 			Rules.add_xp(side, int(o["amount"]))
@@ -799,6 +853,7 @@ func load_state(d: Dictionary) -> bool:
 static func _offer_ok(o: Dictionary) -> bool:
 	match str(o.get("type", "")):
 		"gold", "xp": return o.has("amount")
+		"aug": return D.AUGS.has(str(o.get("key", "")))
 		"magic":
 			if not o.get("keys") is Array:
 				return false
@@ -828,6 +883,14 @@ static func _clean_side(s: Dictionary) -> Dictionary:
 	for k: String in ["hp", "gold", "level", "xp", "streak", "allin_cd"]:
 		side[k] = int(s.get(k, side[k]))
 	side["allin"] = bool(s.get("allin", false))
+	var augs: Array = []
+	var sa: Variant = s.get("augs", [])
+	if sa is Array:
+		for k: Variant in sa:
+			if D.AUGS.has(str(k)) and not augs.has(str(k)):
+				augs.append(str(k))
+	if not augs.is_empty():
+		side["augs"] = augs
 	for z: String in ["board", "bench"]:
 		var src: Variant = s.get(z, [])
 		var arr: Array = side[z]

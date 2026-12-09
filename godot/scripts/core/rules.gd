@@ -250,18 +250,53 @@ static func _joker_rec(cards: Array, js: Array, i: int, best: Array) -> void:
 			_joker_rec(cards, js, i + 1, best)
 
 ## {n:{S,H,D,C}, lv:{S,H,D,C}}: 2 разных героя стихии — уровень 1, 4 — уровень 2.
-static func trait_levels(units: Array) -> Dictionary:
+## augs — аугменты стороны (2.8.0): «Сердце стихий» даёт уровень 2 уже с 3 героями.
+static func trait_levels(units: Array, augs: Array = []) -> Dictionary:
 	var n: Dictionary = {"S": 0, "H": 0, "D": 0, "C": 0}
 	for u: Dictionary in unique_units(units):
 		var s: String = D.HEROES[u["id"]]["s"]
 		n[s] = int(n[s]) + 1
+	var need2: int = 3 if augs.has("elements") else 4
 	var lv: Dictionary = {}
 	for k: String in n:
-		lv[k] = 2 if int(n[k]) >= 4 else (1 if int(n[k]) >= 2 else 0)
+		lv[k] = 2 if int(n[k]) >= need2 else (1 if int(n[k]) >= 2 else 0)
 	return {"n": n, "lv": lv}
 
-static func team_info(units: Array) -> Dictionary:
-	return {"hand": eval_units(units), "tl": trait_levels(units)}
+## 2.8.0: союзы классов {n:{blade,guard,mage,blood}, lv:{…}}: 2 разных героя класса — уровень 1, 4 (с «Наставником» 3) — уровень 2.
+## В классике классов нет (все уровни 0).
+static func class_levels(units: Array, augs: Array = []) -> Dictionary:
+	var n: Dictionary = {}
+	for c: String in D.CLASS_KEYS:
+		n[c] = 0
+	if not classic:
+		for u: Dictionary in unique_units(units):
+			var c: String = D.class_of(str(u["id"]))
+			if c != "":
+				n[c] = int(n[c]) + 1
+	var need2: int = 3 if augs.has("mentor") else 4
+	var lv: Dictionary = {}
+	for c: String in n:
+		lv[c] = 2 if int(n[c]) >= need2 else (1 if int(n[c]) >= 2 else 0)
+	return {"n": n, "lv": lv}
+
+## «Краплёная колода» поднимает руку на ступень (но не выше фулл-хауса; старшие руки не трогает).
+static func boost_hand(h: String) -> String:
+	var i: int = D.HAND_ORDER.find(h)
+	var cap: int = D.HAND_ORDER.find("full")
+	if i < 0 or i >= cap:
+		return h
+	return D.HAND_ORDER[i + 1]
+
+static func team_info(units: Array, augs: Array = []) -> Dictionary:
+	var h: String = eval_units(units)
+	if augs.has("marked") and not units.is_empty():
+		h = boost_hand(h)
+	return {"hand": h, "tl": trait_levels(units, augs), "cl": class_levels(units, augs)}
+
+static func augs_of(side: Variant) -> Array:
+	if side is Dictionary and (side as Dictionary).get("augs") is Array:
+		return side["augs"]
+	return []
 
 # ---------- опыт, магазин ----------
 

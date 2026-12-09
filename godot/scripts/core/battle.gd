@@ -90,10 +90,15 @@ func _build_team(board: Array, tag: String) -> Array:
 	for u: Variant in board:
 		if u != null:
 			units.append(u)
-	var ti: Dictionary = Rules.team_info(units)
+	var augs: Array = []
+	var ia: Variant = infos[tag].get("augs", [])
+	if ia is Array and not Rules.classic:
+		augs = ia
+	var ti: Dictionary = Rules.team_info(units, augs)
 	team_infos[tag] = ti
 	var H: Dictionary = D.HANDS[ti["hand"]]
 	var lv: Dictionary = ti["tl"]["lv"]
+	var clv: Dictionary = ti["cl"]["lv"]
 	var out: Array = []
 	out.resize(5)
 	for lane in 5:
@@ -107,16 +112,39 @@ func _build_team(board: Array, tag: String) -> Array:
 		var lv_d: int = lv["D"]
 		var lv_s: int = lv["S"]
 		var lv_h: int = lv["H"]
-		var max_hp: int = D.r(float(st["hp"]) * (1.0 + float(H["hp"]) + (0.28 if lv_c == 2 else (0.12 if lv_c == 1 else 0.0)) + 0.3 * it.count("armor")))
-		var atk: int = D.r(float(st["atk"]) * (1.0 + float(H["atk"]) + (0.10 if lv_c == 2 else 0.0) + 0.25 * it.count("sword")))
+		# 2.8.0: союз класса (только своему классу) и аугменты стороны — в классике всё по нулям
+		var cls: String = D.class_of(str(u["id"]))
+		var cl: int = int(clv.get(cls, 0)) if cls != "" else 0
+		var x_hp: float = (float(D.CLASS_HP[cl]) if cls == "guard" else 0.0)
+		var x_atk: float = (float(D.CLASS_ATK[cl]) if cls == "blade" else 0.0)
+		var x_mana: float = (float(D.CLASS_MANA[cl]) if cls == "mage" else 0.0)
+		var x_steal: float = (float(D.CLASS_STEAL[cl]) if cls == "blood" else 0.0)
+		var x_shield: float = 0.0
+		var x_crit: float = 0.0
+		if augs.has("vanguard") and lane == 2:
+			x_hp += 0.35
+			x_atk += 0.20
+		if augs.has("glass"):
+			x_atk += 0.22
+			x_hp -= 0.10
+		if augs.has("focus"):
+			x_mana += 0.30
+		if augs.has("bloodpact"):
+			x_steal += 0.10
+		if augs.has("warding"):
+			x_shield += 0.12
+		if augs.has("eagle"):
+			x_crit += 0.12
+		var max_hp: int = D.r(float(st["hp"]) * (1.0 + float(H["hp"]) + (0.28 if lv_c == 2 else (0.12 if lv_c == 1 else 0.0)) + 0.3 * it.count("armor") + x_hp))
+		var atk: int = D.r(float(st["atk"]) * (1.0 + float(H["atk"]) + (0.10 if lv_c == 2 else 0.0) + 0.25 * it.count("sword") + x_atk))
 		var mm: int = d["mm"]
 		out[lane] = {
 			"slot": slot_of(tag, lane), "uid": int(u.get("uid", 0)), "id": u["id"], "star": int(u["star"]), "side": tag, "lane": lane,
 			"d": d, "max_hp": max_hp, "hp": max_hp, "atk": atk, "base_atk": atk, "mm": mm,
-			"mana": D.r(float(mm) * minf(1.0, float(H["mana"]) + 0.4 * it.count("orb"))),
-			"lifesteal": 0.25 * it.count("fang"), "thorns": 0.25 * it.count("thorns"),
-			"shield": D.r(float(max_hp) * (0.28 if lv_d == 2 else (0.12 if lv_d == 1 else 0.0))),
-			"crit": 0.1 + (0.30 if lv_s == 2 else (0.15 if lv_s == 1 else 0.0)) + 0.2 * it.count("feather"),
+			"mana": D.r(float(mm) * minf(1.0, float(H["mana"]) + 0.4 * it.count("orb") + x_mana)),
+			"lifesteal": 0.25 * it.count("fang") + x_steal, "thorns": 0.25 * it.count("thorns"),
+			"shield": D.r(float(max_hp) * ((0.28 if lv_d == 2 else (0.12 if lv_d == 1 else 0.0)) + x_shield)),
+			"crit": 0.1 + (0.30 if lv_s == 2 else (0.15 if lv_s == 1 else 0.0)) + 0.2 * it.count("feather") + x_crit,
 			"regen": 0.045 if lv_h == 2 else (0.02 if lv_h == 1 else 0.0),
 			"stun": 0, "poison": [], "alive": true,
 		}
