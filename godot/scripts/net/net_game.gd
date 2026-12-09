@@ -138,19 +138,17 @@ func _nm() -> String:
 func show_menu(kind: String) -> void:
 	menu_kind = kind
 	view = "menu"
-	var v: VBoxContainer = game._vbox(12)
-	var titles := {"online": "Онлайн по коду комнаты", "lan": "Игра по локальной сети", "quick": "Быстрая игра"}
-	v.add_child(game._ink(titles.get(kind, ""), 34, "TitleLabel"))
+	var subs := {"online": "Один создаёт комнату и сообщает друзьям код из 6 знаков. Можно играть и с ботами.", "lan": "Все должны быть в одной сети Wi-Fi. Игры в сети находятся сами.", "quick": "Найдём стол с другими игроками через интернет. Если никого нет — вы станете ведущим и подождёте до %d секунд; пустые места займут боты." % int(QUICK_WAIT)}
+	var titles := {"online": "Онлайн по коду", "lan": "По локальной сети", "quick": "Быстрая игра"}
+	var v: VBoxContainer = game._page(titles.get(kind, ""), subs.get(kind, ""))
 	var saved := _load_resume()
 	if not saved.is_empty():
 		var where: String = "по локальной сети" if String(saved.target.get("mode", "")) == "lan" else "онлайн"
 		v.add_child(game._button("Вернуться в партию (%s)" % where, "net_resume", null, "GoldButton"))
 	v.add_child(_name_row())
 	if kind == "quick":
-		v.add_child(game._ink("Найдём стол с другими игроками через интернет. Если никого нет — вы станете ведущим и подождёте до %d секунд; пустые места займут боты." % int(QUICK_WAIT), 16))
 		v.add_child(game._button("Найти игру", "net_quick", null, "GoldButton"))
 	elif kind == "online":
-		v.add_child(game._ink("Один создаёт комнату и сообщает друзьям код из 6 знаков. Можно играть и с ботами.", 16))
 		var b: Button = game._button("Создать комнату", "net_host", null, "GoldButton")
 		v.add_child(b)
 		var h := HBoxContainer.new()
@@ -170,7 +168,6 @@ func show_menu(kind: String) -> void:
 		h.add_child(j)
 		v.add_child(h)
 	else:
-		v.add_child(game._ink("Все должны быть в одной сети Wi-Fi. Игры в сети находятся сами.", 16))
 		v.add_child(game._button("Создать игру в сети", "net_host", null, "GoldButton"))
 		var games: Array = Net.get_lan_games() if Net.has_method("get_lan_games") else []
 		Net.start_lan_browse()
@@ -207,7 +204,8 @@ func show_menu(kind: String) -> void:
 		j.pressed.connect(func(): _join_lan(ip.text.strip_edges(), 8777))
 		h.add_child(j)
 		v.add_child(h)
-	v.add_child(game._button("Назад", "net_back"))
+	v.add_child(game._back("net_back"))
+	v.set_meta("title", true)
 	game.hud.show_overlay(v)
 
 func on_act(name_: String, arg: Variant) -> void:

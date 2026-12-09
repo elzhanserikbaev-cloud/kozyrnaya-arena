@@ -1146,7 +1146,7 @@ func show_overlay(content: Control, dim := true) -> void:
 		_title_layout(content)
 	else:
 		overlay_panel.theme_type_variation = "ParchmentPanel"
-	if t and content:
+	if t and content and title_style != 2:
 		_glassify(content)
 	if content:
 		overlay_panel.add_child(content)
@@ -1221,4 +1221,4 @@ func _title_layout(content: Control) -> void:
 	title_shade.visible = false
 	dim.visible = true
 	dim.color = Color(0.02, 0.02, 0.04, 0.5 if (title_style == 1 or not start) else 0.18)
-	overlay_panel.theme_type_variation = "BarePanel" if start else "GlassPanel"
+	overlay_panel.theme_type_variation = "BarePanel" if start else ("ParchmentPanel" if title_style == 2 else "GlassPanel")

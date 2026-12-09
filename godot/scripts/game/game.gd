@@ -2450,8 +2450,8 @@ func _show_start() -> void:
 	var items: Array = []
 	if not sv.is_empty():
 		items.append(["Продолжить  ·  раунд %d" % int(sv.round) if style != 2 else "Продолжить", "continue", true])
-	items.append(["Играть", "play_menu", sv.is_empty()])
-	items.append(["С друзьями", "friends", false])
+	items.append(["Играть против ИИ", "play_menu", sv.is_empty()])
+	items.append(["Играть", "friends", false])
 	items.append(["Головоломки" + ("" if solved == 0 or style == 2 else "  ·  %d/%d" % [solved, Puzzles.count()]), "puzzles", false])
 	if not bool(settings.tutorial_done):
 		items.append(["Обучение", "tutorial", false])
@@ -2500,8 +2500,9 @@ func _show_start() -> void:
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_theme_constant_override("separation", 14)
 			for it in items:
-				var b := _button(it[0], it[1], null, "GlassPillPrimary" if it[2] else "GlassPill")
-				b.custom_minimum_size = Vector2(170, 58)
+				var b := _button(it[0], it[1], null, "GoldButton" if it[2] else "")
+				b.custom_minimum_size = Vector2(196, 62)
+				b.add_theme_font_size_override("font_size", 19)
 				row.add_child(b)
 			v.add_child(row)
 			v.add_child(_menu_links())
@@ -2573,6 +2574,13 @@ func _menushot(args: PackedStringArray, path: String) -> void:
 			settings.menu_style = int(a.substr(12))
 	await get_tree().create_timer(0.5).timeout
 	_show_start()
+	for a in args:
+		if a.begins_with("--menupage="):
+			var pg := a.substr(11)
+			if pg in ["lan", "online", "quick"]:
+				_on_act("net", pg)
+			else:
+				_on_act(pg, null)
 	await get_tree().create_timer(wait).timeout
 	get_viewport().get_texture().get_image().save_png(path)
 	get_tree().quit()
@@ -2580,11 +2588,34 @@ func _menushot(args: PackedStringArray, path: String) -> void:
 const DIFF_ABOUT := {"easy": "редко обновляет витрину, магию берёт через раунд", "normal": "честный соперник без бонусов",
 	"hard": "+2 золота за раунд, тратит деньги на поиск карт", "shark": "как «Тяжёлый», но считает шансы рук и докупает нужные карты"}
 
-## «Играть»: выбор соперника.
+## Страница меню (2.8.2): заголовок, пояснение, тонкая золотая черта — единый вид всех экранов выбора режима.
+func _page(title: String, sub := "") -> VBoxContainer:
+	var v := _vbox(14)
+	v.custom_minimum_size.x = 620
+	var t := _ink(title, 34, "TitleLabel")
+	t.custom_minimum_size.x = 0
+	v.add_child(t)
+	if sub != "":
+		var s := _ink(sub, 16, "MutedLabel")
+		s.custom_minimum_size.x = 0
+		v.add_child(s)
+	var line := ColorRect.new()
+	line.color = Color(UiTheme.GOLD.r, UiTheme.GOLD.g, UiTheme.GOLD.b, 0.28)
+	line.custom_minimum_size = Vector2(0, 2)
+	v.add_child(line)
+	return v
+
+## Кнопка «Назад» внизу страницы — по центру, не во всю ширину.
+func _back(action: String) -> Control:
+	var c := CenterContainer.new()
+	var b := _button("Назад", action, null, "WoodButton")
+	b.custom_minimum_size = Vector2(220, 48)
+	c.add_child(b)
+	return c
+
+## «Играть против ИИ»: выбор соперника.
 func _show_play_menu() -> void:
-	var v := _vbox(12)
-	v.add_child(_ink("Одиночная игра", 36, "TitleLabel"))
-	v.add_child(_ink("Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола.", 16, "MutedLabel"))
+	var v := _page("Играть против ИИ", "Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола.")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -2592,10 +2623,10 @@ func _show_play_menu() -> void:
 	for d in Data.DIFF_KEYS:
 		var bd: Dictionary = Profile.data.by_diff.get(d, {})
 		var rec := ("  ·  побед %d из %d" % [int(bd.get("wins", 0)), int(bd.get("games", 0))]) if int(bd.get("games", 0)) > 0 else ""
-		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "GoldButton" if d == "normal" else "", 300, 84)
+		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "GoldButton" if d == "normal" else "", 304, 88)
 		grid.add_child(t)
 	v.add_child(grid)
-	v.add_child(_button("Назад", "menu"))
+	v.add_child(_back("menu"))
 	v.set_meta("title", true)
 	hud.show_overlay(v)
 
@@ -2848,16 +2879,14 @@ func _puzzle_done(res: Dictionary) -> void:
 	v.add_child(row)
 	hud.show_overlay(v)
 
-## «С друзьями»: три способа сетевой игры.
+## «Играть»: три способа сетевой игры.
 func _show_friends() -> void:
-	var v := _vbox(12)
-	v.add_child(_ink("С друзьями", 36, "TitleLabel"))
-	v.add_child(_ink("До 8 игроков за столом, пустые места занимают боты. Каждый раунд — бой с одним из соперников; последний выживший забирает банк.", 16, "MutedLabel"))
-	v.add_child(_tile("Быстрая игра", "подбор соперников через интернет — без кода", "net", "quick", "BlueButton", 520, 74))
-	v.add_child(_tile("Онлайн по коду", "создайте стол и пришлите другу 6 букв", "net", "online", "WoodButton", 520, 74))
+	var v := _page("Играть", "С друзьями или с людьми через интернет. До 8 игроков за столом, пустые места занимают боты. Каждый раунд — бой с одним из соперников; последний выживший забирает банк.")
+	v.add_child(_tile("Быстрая игра", "подбор соперников через интернет — без кода", "net", "quick", "GoldButton", 620, 80))
+	v.add_child(_tile("Онлайн по коду", "создайте стол и пришлите другу 6 букв", "net", "online", "", 620, 80))
 	if Net.has_method("lan_supported") and Net.lan_supported():
-		v.add_child(_tile("По локальной сети", "все в одной Wi-Fi сети", "net", "lan", "WoodButton", 520, 74))
-	v.add_child(_button("Назад", "menu"))
+		v.add_child(_tile("По локальной сети", "все в одной Wi-Fi сети", "net", "lan", "", 620, 80))
+	v.add_child(_back("menu"))
 	v.set_meta("title", true)
 	hud.show_overlay(v)
 
@@ -2933,7 +2962,7 @@ var _attract_stop := false
 var _idle_m: Match            # заглушка-партия при запуске: её можно заменить показательной
 
 func _attract_ok() -> bool:
-	if not hud.title_mode or _menu_style() != 2 or net_game != null:
+	if not hud.title_mode or _menu_style() != 2 or (net_game != null and (net_game.started or net_game.view == "play")):
 		return false
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty() and not args.has("--attract"):
@@ -2963,6 +2992,10 @@ func _attract_loop() -> void:
 	Card3D.quiet_text = false
 	skip_battle = false
 	_attract = false
+	# остановили ради другого экрана меню — убрать показательные карты со стола (новая партия поставит свои)
+	if m.has_meta("attract"):
+		m = _idle_m
+		_sync_all(false)
 	attract_finished.emit()
 
 func _attract_halt() -> void:
