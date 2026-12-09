@@ -1,0 +1,42 @@
+name: Публикация на itch.io (вручную)
+# НЕ запускается сам: только кнопкой Actions → «Публикация на itch.io» → Run workflow.
+# Нужны секреты репо: BUTLER_API_KEY (itch.io → Settings → API keys) и переменная ITCH_GAME (например user/kozyrnaya-arena).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Тег релиза (например v2.7.0)"
+        required: true
+
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверка настроек
+        env:
+          KEY: ${{ secrets.BUTLER_API_KEY }}
+          GAME: ${{ vars.ITCH_GAME }}
+        run: |
+          [ -n "$KEY" ]  || { echo "::error::нет секрета BUTLER_API_KEY"; exit 1; }
+          [ -n "$GAME" ] || { echo "::error::нет переменной ITCH_GAME"; exit 1; }
+      - name: Скачать файлы релиза
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -D out
+      - name: butler
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+      - name: Загрузка каналов
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          GAME: ${{ vars.ITCH_GAME }}
+        run: |
+          set -euo pipefail
+          V="${{ inputs.tag }}"; V="${V#v}"
+          push() { f=$(ls out/$1 2>/dev/null | head -1); [ -n "$f" ] && ./butler/butler push "$f" "$GAME:$2" --userversion "$V" || echo "нет файла $1 — пропуск"; }
+          push '*Windows*.zip' windows
+          push '*Linux*.zip'   linux
+          push '*macOS*.zip'   mac
+          push '*Web*.zip'     html5
+          push '*.apk'         android

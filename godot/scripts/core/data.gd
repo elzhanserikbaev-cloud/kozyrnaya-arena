@@ -4,6 +4,12 @@ extends Node
 ## Лёд — криты, Огонь — регенерация отряда, Свет — щит на старте, Природа — +ОЗ отряду.
 ## Все функции статические: ядро (rules/battle/ai) обращается к ним через preload(), без экземпляра узла.
 
+
+func _ready() -> void:
+	# Внешние сервисы (отчёты об ошибках и т.п.). По умолчанию всё выключено — см. docs/SERVICES.md.
+	preload("res://scripts/core/services.gd").boot(self)
+
+
 const SUIT_KEYS: Array = ["S", "H", "D", "C"]
 
 ## s → {key, sym, name, trait, color, ink, desc1, desc2}; desc1 — союз из 2 разных героев, desc2 — из 4.

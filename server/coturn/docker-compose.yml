@@ -1,0 +1,11 @@
+# Свой TURN-сервер для онлайна Козырной Арены. НЕ ЗАПУЩЕН — шаблон.
+# Запуск на VPS (Ubuntu, открыть UDP/TCP 3478 и UDP 49160-49200):
+#   1) вписать внешний IP и пароль в turnserver.conf
+#   2) docker compose up -d
+services:
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro

@@ -1,0 +1,11 @@
+# Стилевой хвост (одинаковый для всех героев):
+STYLE = fantasy spell card illustration, painterly, dramatic rim light, dark tarot mood, rich colors, centered bust portrait, plain dark background, no text, no frame, no watermark
+
+# Негатив:
+NEGATIVE = text, letters, watermark, signature, frame, border, blurry, extra fingers, deformed, photo, 3d render
+
+# Ледяной король (♠ Лёд, K):
+ice king, crown of icicles, pale blue armor with frost, cold glowing eyes, snowflakes, regal, {STYLE}
+
+# Шаблон для нового героя:
+<кто>, <стихия: ice / fire / holy light / nature> theme, <2-3 детали>, {STYLE}

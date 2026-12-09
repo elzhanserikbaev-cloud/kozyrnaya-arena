@@ -78,6 +78,7 @@ const HOST_RECONNECT_MS := 3000              # обрыв связи хоста 
 
 const LanDiscovery := preload("res://scripts/net/lan_discovery.gd")
 const PeerJSSignaling := preload("res://scripts/net/peerjs_signaling.gd")
+const Services := preload("res://scripts/core/services.gd")
 
 ## true у ведущего (хоста) — у него multiplayer.get_unique_id() == 1.
 var is_host := false
@@ -552,7 +553,7 @@ func _ensure_sig() -> void:
 
 func _new_conn() -> WebRTCPeerConnection:
 	var c := WebRTCPeerConnection.new()
-	var err := c.initialize({"iceServers": ICE_SERVERS})
+	var err := c.initialize({"iceServers": Services.ice_servers(ICE_SERVERS)})
 	if err != OK:
 		return null
 	return c

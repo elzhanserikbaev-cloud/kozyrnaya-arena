@@ -1,0 +1,28 @@
+# Игровой сервер Nakama (подбор, рейтинги, друзья). НЕ ЗАПУЩЕН — шаблон на будущее.
+# Клиент в игре пока не подключён (нужен аддон nakama-godot, см. docs/SERVICES.md).
+# Запуск: заменить пароли → docker compose up -d → консоль http://<IP>:7351
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nakama
+      POSTGRES_PASSWORD: <ПАРОЛЬ_БД>
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  nakama:
+    image: registry.heroiclabs.com/heroiclabs/nakama:latest
+    restart: unless-stopped
+    depends_on: [postgres]
+    entrypoint:
+      - /bin/sh
+      - -ecx
+      - >
+        /nakama/nakama migrate up --database.address postgres:<ПАРОЛЬ_БД>@postgres:5432/nakama &&
+        exec /nakama/nakama --name kozyr --database.address postgres:<ПАРОЛЬ_БД>@postgres:5432/nakama
+        --socket.server_key <КЛЮЧ_СЕРВЕРА> --console.username admin --console.password <ПАРОЛЬ_КОНСОЛИ>
+    ports:
+      - "7350:7350"
+      - "7351:7351"
+volumes:
+  pgdata:
