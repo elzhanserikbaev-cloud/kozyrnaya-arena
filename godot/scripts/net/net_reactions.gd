@@ -24,11 +24,11 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn = Button.new()
-	btn.text = "Реакции"
+	btn.text = L.t("Реакции")
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(120, 34)
 	btn.add_theme_font_size_override("font_size", 15)
-	btn.tooltip_text = "Короткая реакция для всех за столом (не чаще раза в 1,5 с). Выключить — в меню."
+	btn.tooltip_text = L.t("Короткая реакция для всех за столом (не чаще раза в 1,5 с). Выключить — в меню.")
 	btn.pressed.connect(func(): panel.visible = not panel.visible)
 	add_child(btn)
 	panel = PanelContainer.new()
@@ -85,7 +85,7 @@ func bubble(key: int, who: String, text: String) -> void:
 	b.theme_type_variation = "ChipPanel"
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := Label.new()
-	l.text = "%s: %s" % [who, text]
+	l.text = L.f("%s: %s", [who, text])
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", Color("ffe9a8"))
 	b.add_child(l)

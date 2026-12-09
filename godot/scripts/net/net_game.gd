@@ -121,11 +121,11 @@ func _save_name(n: String) -> void:
 func _name_row() -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	h.add_child(game._ink("Ваше имя", 18))
+	h.add_child(game._ink(L.t("Ваше имя"), 18))
 	h.get_child(0).custom_minimum_size.x = 130
 	var le := LineEdit.new()
 	le.text = my_name
-	le.placeholder_text = "Как вас зовут"
+	le.placeholder_text = L.t("Как вас зовут")
 	le.max_length = 16
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	le.text_changed.connect(func(t): my_name = t.strip_edges(); _save_name(my_name))
@@ -133,34 +133,34 @@ func _name_row() -> HBoxContainer:
 	return h
 
 func _nm() -> String:
-	return my_name if my_name != "" else ("Игрок %d" % (randi() % 90 + 10))
+	return my_name if my_name != "" else (L.f("Игрок %d", (randi() % 90 + 10)))
 
 func show_menu(kind: String) -> void:
 	menu_kind = kind
 	view = "menu"
-	var subs := {"online": "Один создаёт комнату и сообщает друзьям код из 6 знаков. Можно играть и с ботами.", "lan": "Все должны быть в одной сети Wi-Fi. Игры в сети находятся сами.", "quick": "Найдём стол с другими игроками через интернет. Если никого нет — вы станете ведущим и подождёте до %d секунд; пустые места займут боты." % int(QUICK_WAIT)}
-	var titles := {"online": "Онлайн по коду", "lan": "По локальной сети", "quick": "Быстрая игра"}
+	var subs := {"online": L.t("Один создаёт комнату и сообщает друзьям код из 6 знаков. Можно играть и с ботами."), "lan": L.t("Все должны быть в одной сети Wi-Fi. Игры в сети находятся сами."), "quick": L.f("Найдём стол с другими игроками через интернет. Если никого нет — вы станете ведущим и подождёте до %d секунд; пустые места займут боты.", int(QUICK_WAIT))}
+	var titles := {"online": L.t("Онлайн по коду"), "lan": L.t("По локальной сети"), "quick": L.t("Быстрая игра")}
 	var v: VBoxContainer = game._page(titles.get(kind, ""), subs.get(kind, ""))
 	var saved := _load_resume()
 	if not saved.is_empty():
-		var where: String = "по локальной сети" if String(saved.target.get("mode", "")) == "lan" else "онлайн"
-		v.add_child(game._button("Вернуться в партию (%s)" % where, "net_resume", null, "GoldButton"))
+		var where: String = L.t("по локальной сети") if String(saved.target.get("mode", "")) == "lan" else L.t("онлайн")
+		v.add_child(game._button(L.f("Вернуться в партию (%s)", where), "net_resume", null, "GoldButton"))
 	v.add_child(_name_row())
 	if kind == "quick":
-		v.add_child(game._button("Найти игру", "net_quick", null, "GoldButton"))
+		v.add_child(game._button(L.t("Найти игру"), "net_quick", null, "GoldButton"))
 	elif kind == "online":
-		var b: Button = game._button("Создать комнату", "net_host", null, "GoldButton")
+		var b: Button = game._button(L.t("Создать комнату"), "net_host", null, "GoldButton")
 		v.add_child(b)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		var code := LineEdit.new()
-		code.placeholder_text = "КОД КОМНАТЫ"
+		code.placeholder_text = L.t("КОД КОМНАТЫ")
 		code.max_length = 8
 		code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		code.name = "Code"
 		h.add_child(code)
 		var j := Button.new()
-		j.text = "Войти"
+		j.text = L.t("Войти")
 		j.theme_type_variation = "BlueButton"
 		j.custom_minimum_size = Vector2(150, 54)
 		j.pressed.connect(func(): _join_online(code.text))
@@ -168,7 +168,7 @@ func show_menu(kind: String) -> void:
 		h.add_child(j)
 		v.add_child(h)
 	else:
-		v.add_child(game._button("Создать игру в сети", "net_host", null, "GoldButton"))
+		v.add_child(game._button(L.t("Создать игру в сети"), "net_host", null, "GoldButton"))
 		var games: Array = Net.get_lan_games() if Net.has_method("get_lan_games") else []
 		Net.start_lan_browse()
 		var any := false
@@ -179,27 +179,27 @@ func show_menu(kind: String) -> void:
 			var gb := Button.new()
 			var why := ""
 			if not g.get("compatible", true):
-				why = " — другая версия игры (%s)" % g.get("version", "?")
+				why = L.f(" — другая версия игры (%s)", g.get("version", "?"))
 			elif not g.get("open", true):
-				why = " — идёт игра"
-			gb.text = "Войти: %s (%d/%d)%s" % [g.name, g.players, g.max, why]
+				why = L.t(" — идёт игра")
+			gb.text = L.f("Войти: %s (%d/%d)%s", [g.name, g.players, g.max, why])
 			gb.theme_type_variation = "BlueButton"
 			gb.disabled = not g.get("open", true) or not g.get("compatible", true)
 			gb.custom_minimum_size.y = 50
 			gb.pressed.connect(func(): _join_lan(g.ip, int(g.port)))
 			v.add_child(gb)
 		if not any:
-			v.add_child(game._ink("Ищем игры в сети…", 16, "InkLabel"))
+			v.add_child(game._ink(L.t("Ищем игры в сети…"), 16, "InkLabel"))
 		var h := HBoxContainer.new()
 		var ip := LineEdit.new()
-		ip.placeholder_text = "IP ведущего, например 192.168.1.5"
+		ip.placeholder_text = L.t("IP ведущего, например 192.168.1.5")
 		ip.text = _typed_ip  # список игр обновляется — не теряем введённый адрес
 		ip.text_changed.connect(func(t): _typed_ip = t)
 		ip.text_submitted.connect(func(t): _join_lan(t.strip_edges(), 8777))
 		ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(ip)
 		var j := Button.new()
-		j.text = "Войти по IP"
+		j.text = L.t("Войти по IP")
 		j.custom_minimum_size = Vector2(170, 50)
 		j.pressed.connect(func(): _join_lan(ip.text.strip_edges(), 8777))
 		h.add_child(j)
@@ -254,7 +254,7 @@ func on_act(name_: String, arg: Variant) -> void:
 func _host() -> void:
 	Net.player_name = _nm()
 	if menu_kind == "online":
-		game.hud.show_overlay(game._ink("Создаём комнату…", 22))
+		game.hud.show_overlay(game._ink(L.t("Создаём комнату…"), 22))
 		Net.host_online()
 	else:
 		Net.stop_lan_browse()
@@ -262,7 +262,7 @@ func _host() -> void:
 
 func _quick() -> void:
 	Net.player_name = _nm()
-	game.hud.show_overlay(game._ink("Ищем стол с игроками…", 22))
+	game.hud.show_overlay(game._ink(L.t("Ищем стол с игроками…"), 22))
 	Net.quick_match()
 
 func _on_quick_switch() -> void:
@@ -270,19 +270,19 @@ func _on_quick_switch() -> void:
 	H.clear()
 	players.clear()
 	_quick_deadline = 0.0
-	game.hud.show_overlay(game._ink("Нашёлся стол с игроками — пересаживаемся…", 22))
+	game.hud.show_overlay(game._ink(L.t("Нашёлся стол с игроками — пересаживаемся…"), 22))
 
 func _join_online(code: String) -> void:
 	if code.strip_edges() == "":
-		game.hud.toast("Введите код комнаты", "bad"); return
-	game.hud.show_overlay(game._ink("Подключаемся к комнате %s…" % code.to_upper(), 22))
+		game.hud.toast(L.t("Введите код комнаты"), "bad"); return
+	game.hud.show_overlay(game._ink(L.f("Подключаемся к комнате %s…", code.to_upper()), 22))
 	Net.join_online(code)
 
 func _join_lan(ip: String, port: int) -> void:
 	if ip == "":
-		game.hud.toast("Введите IP ведущего", "bad"); return
+		game.hud.toast(L.t("Введите IP ведущего"), "bad"); return
 	Net.stop_lan_browse()
-	game.hud.show_overlay(game._ink("Подключаемся к %s…" % ip, 22))
+	game.hud.show_overlay(game._ink(L.f("Подключаемся к %s…", ip), 22))
 	Net.join_lan(ip, port)
 
 func _on_connected() -> void:
@@ -300,14 +300,14 @@ func _on_connected() -> void:
 			_target = Net.target()
 		_to_host("hello", [_nm(), PROTO, _token, {"live": started, "seen": _seen}])
 		if _reconnecting:
-			_reconn_text("Связь есть — восстанавливаем партию…")
+			_reconn_text(L.t("Связь есть — восстанавливаем партию…"))
 		else:
-			game.hud.show_overlay(game._ink("Подключено. Ждём ведущего…", 22))
+			game.hud.show_overlay(game._ink(L.t("Подключено. Ждём ведущего…"), 22))
 
 func _on_failed(reason: String) -> void:
 	if _reconnecting:
 		_reconn_next = minf(_reconn_next, Time.get_ticks_msec() / 1000.0 + RECONNECT_EVERY)
-		_reconn_text("Не получилось (%s). Пробуем ещё…" % reason)
+		_reconn_text(L.f("Не получилось (%s). Пробуем ещё…", reason))
 		return
 	game.hud.toast(reason, "bad")
 	show_menu(menu_kind)
@@ -316,7 +316,7 @@ func _on_disconnected() -> void:
 	if _token != "" and (started or _reconnecting) and not _game_done and not _host_gone:
 		_begin_reconnect(1.0)
 		return
-	game.hud.toast("Ведущий закрыл игру" if _host_gone else "Связь с ведущим потеряна", "bad")
+	game.hud.toast(L.t("Ведущий закрыл игру") if _host_gone else L.t("Связь с ведущим потеряна"), "bad")
 	if _host_gone:
 		_clear_resume()
 	_leave_to_menu()
@@ -341,40 +341,40 @@ func _show_lobby() -> void:
 		return
 	view = "lobby"
 	var v: VBoxContainer = game._vbox(12)
-	v.add_child(game._ink("Быстрая игра" if Net.quick else "Лобби", 34, "TitleLabel"))
+	v.add_child(game._ink(L.t("Быстрая игра") if Net.quick else L.t("Лобби"), 34, "TitleLabel"))
 	_quick_lbl = null
 	if Net.quick:
 		_quick_lbl = game._ink("", 18)
 		_update_quick_label()
 		v.add_child(_quick_lbl)
 	elif Net.mode == "online" and Net.room_code != "":
-		var c: Label = game._ink("Код комнаты: %s" % Net.room_code, 30, "TitleLabel")
+		var c: Label = game._ink(L.f("Код комнаты: %s", Net.room_code), 30, "TitleLabel")
 		c.add_theme_color_override("font_color", Color("8a2a1a"))
 		v.add_child(c)
-		v.add_child(game._ink("Скажите этот код друзьям: «Онлайн по коду» → ввести код → «Войти».", 16))
+		v.add_child(game._ink(L.t("Скажите этот код друзьям: «Онлайн по коду» → ввести код → «Войти»."), 16))
 	elif Net.mode == "lan":
-		v.add_child(game._ink("Друзья увидят вашу игру в разделе «По локальной сети».", 16))
+		v.add_child(game._ink(L.t("Друзья увидят вашу игру в разделе «По локальной сети»."), 16))
 	for p in players:
-		var row: Label = game._ink("%s%s%s" % [p.name, " · бот" if p.bot else "", " · ведущий" if int(p.id) == 1 else ""], 20)
+		var row: Label = game._ink(L.f("%s%s%s", [p.name, L.t(" · бот") if p.bot else "", L.t(" · ведущий") if int(p.id) == 1 else ""]), 20)
 		v.add_child(row)
 	if Net.is_host and Net.quick:
-		var qs: Button = game._button("Начать сейчас (с ботами)", "net_quick_go", null, "GoldButton")
+		var qs: Button = game._button(L.t("Начать сейчас (с ботами)"), "net_quick_go", null, "GoldButton")
 		v.add_child(qs)
 	elif Net.is_host:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
-		var a: Button = game._button("Добавить бота", "net_bot_add")
-		var r: Button = game._button("Убрать бота", "net_bot_remove")
+		var a: Button = game._button(L.t("Добавить бота"), "net_bot_add")
+		var r: Button = game._button(L.t("Убрать бота"), "net_bot_remove")
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(a); h.add_child(r)
 		v.add_child(h)
-		var s: Button = game._button("Начать игру (%d)" % players.size(), "net_start", null, "GoldButton")
+		var s: Button = game._button(L.f("Начать игру (%d)", players.size()), "net_start", null, "GoldButton")
 		s.disabled = players.size() < 2
 		v.add_child(s)
 	else:
-		v.add_child(game._ink("Ждём, когда ведущий начнёт игру…", 18))
-	v.add_child(game._button("Выйти", "net_leave"))
+		v.add_child(game._ink(L.t("Ждём, когда ведущий начнёт игру…"), 18))
+	v.add_child(game._button(L.t("Выйти"), "net_leave"))
 	game.hud.show_overlay(v)
 
 # =================== транспорт ===================
@@ -432,7 +432,7 @@ func _broadcast_lobby() -> void:
 ## live — у клиента цела его партия (тот же процесс), seen — последний раунд, итог которого он применил.
 func _h_hello(from: int, nm: String, proto: int, token: String = "", info: Dictionary = {}) -> void:
 	if proto != PROTO:
-		_to_peer(from, "rejected", ["Версии игры не совпадают. Обновите игру"])
+		_to_peer(from, "rejected", [L.t("Версии игры не совпадают. Обновите игру")])
 		return
 	if token != "":
 		var key := _key_by_token(token)
@@ -441,10 +441,10 @@ func _h_hello(from: int, nm: String, proto: int, token: String = "", info: Dicti
 			_send_resume(key, info)
 			return
 		if started or _over:
-			_to_peer(from, "rejected", ["Ваше место за столом уже занял бот" if started else "Партия уже закончилась"])
+			_to_peer(from, "rejected", [L.t("Ваше место за столом уже занял бот") if started else L.t("Партия уже закончилась")])
 			return
 	if started or _over:
-		_to_peer(from, "rejected", ["Игра уже началась"])
+		_to_peer(from, "rejected", [L.t("Игра уже началась")])
 		return
 	H[from] = _new_player(from, String(nm).left(16), false)
 	H[from].token = PeerJSSignaling.random_token(20)
@@ -509,7 +509,7 @@ func _to_bot(id: int) -> void:
 	side.level = int(p.snap.get("level", 3))
 	side.gold = 10
 	p.side = side
-	p.name += " (ушёл)"
+	p.name += L.t(" (ушёл)")
 	for bt in _battles:
 		bt.acks[id] = true
 	game._log_line("HOST_TO_BOT %s" % p.name)
@@ -577,17 +577,17 @@ func _next_info_for(key: int) -> Dictionary:
 				continue
 			if int(pr[k]) == key and H.has(pr[1 - k]):
 				var o: Dictionary = H[pr[1 - k]]
-				return {"round": h_round, "id": o.id, "name": o.name + (" (призрак)" if ghost else ""),
+				return {"round": h_round, "id": o.id, "name": o.name + (L.t(" (призрак)") if ghost else ""),
 					"hp": o.hp, "streak": o.streak, "board": Rules.clean_board(o.snap.get("board", [])), "allin": false}
 	return {}
 
 func _host_add_bot() -> void:
 	if H.size() >= MAX_PLAYERS:
-		game.hud.toast("Мест больше нет (до %d игроков)" % MAX_PLAYERS, "bad"); return
-	var names := ["Шулер Вельт", "Мадам Ворона", "Граф Тень", "Сестра Пепла", "Барон Лёд", "Лиса Злата", "Старый Корень"]
+		game.hud.toast(L.f("Мест больше нет (до %d игроков)", MAX_PLAYERS), "bad"); return
+	var names := [L.t("Шулер Вельт"), L.t("Мадам Ворона"), L.t("Граф Тень"), L.t("Сестра Пепла"), L.t("Барон Лёд"), L.t("Лиса Злата"), L.t("Старый Корень")]
 	var id := _next_bot
 	_next_bot -= 1
-	H[id] = _new_player(id, names[(-id - 1) % names.size()] + " (бот)", true)
+	H[id] = _new_player(id, names[(-id - 1) % names.size()] + L.t(" (бот)"), true)
 	if not Rules.classic:
 		H[id].side.gold = Match.START_GOLD_FAST     # 2.6.0: быстрый старт, как у людей
 		Rules.add_xp(H[id].side, int(Data.XPNEED[1]))
@@ -604,7 +604,7 @@ func _host_remove_bot() -> void:
 
 func _host_start() -> void:
 	if H.size() < 2:
-		game.hud.toast("Нужно хотя бы 2 игрока: позовите друга или добавьте бота", "bad"); return
+		game.hud.toast(L.t("Нужно хотя бы 2 игрока: позовите друга или добавьте бота"), "bad"); return
 	started = true
 	Net.accepting_players = false
 	h_round = 1
@@ -617,11 +617,11 @@ func _update_quick_label() -> void:
 	if _quick_lbl == null or not is_instance_valid(_quick_lbl):
 		return
 	var humans := players.filter(func(p): return not p.bot).size()
-	var t := "Игроков за столом: %d. " % max(humans, 1)
+	var t := L.f("Игроков за столом: %d. ", max(humans, 1))
 	if _quick_left >= 0:
-		t += "Старт через %d с или когда соберётся %d игрока. Пустые места займут боты." % [_quick_left, QUICK_START_HUMANS]
+		t += L.f("Старт через %d с или когда соберётся %d игрока. Пустые места займут боты.", [_quick_left, QUICK_START_HUMANS])
 	else:
-		t += "Ждём начала…"
+		t += L.t("Ждём начала…")
 	_quick_lbl.text = t
 
 ## Ведущий быстрой игры: добрать ботов и начать.
@@ -663,7 +663,7 @@ func _c_lobby(list: Array, st: bool, _rn: int) -> void:
 
 func _c_start() -> void:
 	_begin_match({})
-	game.hud.add_log("Сетевая игра: %d игроков." % players.size(), "#f3cf73")
+	game.hud.add_log(L.f("Сетевая игра: %d игроков.", players.size()), "#f3cf73")
 	_take_next()
 	_sync_rivals()
 	game._sync_all()
@@ -762,10 +762,10 @@ func next_text() -> String:
 	var u := upcoming()
 	if u.is_empty():
 		return ""
-	return ("Бой: " if game.m.phase in ["wait", "battle"] else "Следующий бой: ") + String(u.name)
+	return (L.t("Бой: ") if game.m.phase in ["wait", "battle"] else L.t("Следующий бой: ")) + String(u.name)
 
 func opp_name() -> String:
-	return String(opp.get("name", "Соперники"))
+	return String(opp.get("name", L.t("Соперники")))
 
 func opp_hp() -> int:
 	return int(opp.get("hp", game.m.ai.hp))
@@ -776,7 +776,7 @@ func ready_for_battle() -> void:
 	if waiting or m.phase != "shop":
 		return
 	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
-		game.hud.toast("Поставьте хотя бы одного героя на линию", "bad"); return
+		game.hud.toast(L.t("Поставьте хотя бы одного героя на линию"), "bad"); return
 	if not m.pending_reward.is_empty():
 		game._show_event(); return
 	if not game.feed_state.is_empty():
@@ -786,9 +786,9 @@ func ready_for_battle() -> void:
 	var spells: Array = (m.p.hand as Array).filter(func(k): return Data.MAGIC[k].k == "spell")
 	_send_keep()
 	_to_host("submit", [{"board": m.p.board.duplicate(true), "spells": spells, "allin": m.p.allin, "level": m.p.level, "augs": Rules.augs_of(m.p).duplicate()}])
-	game.hud.set_hint("Ждём остальных игроков…")
+	game.hud.set_hint(L.t("Ждём остальных игроков…"))
 	game._refresh_hud()
-	game.hud.set_hint("Ждём остальных игроков…")
+	game.hud.set_hint(L.t("Ждём остальных игроков…"))
 
 func _c_battle_begin(info: Dictionary) -> void:
 	waiting = false
@@ -798,20 +798,20 @@ func _c_battle_begin(info: Dictionary) -> void:
 		# ведущий начал бой по таймауту, а подарок «Перекрёстка» не выбран — выбираем за игрока, чтобы не застрять
 		var ch: Dictionary = m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
 		game.hud.show_overlay(null)
-		game.hud.toast("Перекрёсток: выбрано за вас — %s" % String(ch.get("offer", {}).get("title", "")), "good")
+		game.hud.toast(L.f("Перекрёсток: выбрано за вас — %s", String(ch.get("offer", {}).get("title", ""))), "good")
 		game._sync_all(false)
 	m.phase = "battle"
 	opp = info.opp
 	m.ai.board = Rules.clean_board(info.opp.board)
 	m.ai.hp = int(info.opp.hp)
 	rb = RemoteBattle.new(info.units, info.hands, info.tag)
-	game.hud.add_log("Раунд %d: против %s%s" % [round_n, opp.name, " (призрак)" if info.get("ghost", false) else ""], "#f3cf73")
+	game.hud.add_log(L.f("Раунд %d: против %s%s", [round_n, opp.name, L.t(" (призрак)") if info.get("ghost", false) else ""]), "#f3cf73")
 	if bool(info.opp.get("allin", false)):
-		game.hud.show_banner("%s: ва-банк!" % opp.name, Color("e06a5a"))
+		game.hud.show_banner(L.f("%s: ва-банк!", opp.name), Color("e06a5a"))
 	_pending_ack = -1
 	await game._play_battle(rb, info.tag, _next_batch)
 	_send_ack()
-	game.hud.set_hint("Ждём, когда закончатся остальные бои…")
+	game.hud.set_hint(L.t("Ждём, когда закончатся остальные бои…"))
 
 func _next_batch() -> Array:
 	_send_ack()
@@ -842,9 +842,9 @@ func play_spell(hand_i: int, target_uid: int) -> Dictionary:
 		return {"ok": false}
 	var k: String = hand[hand_i]
 	if Data.MAGIC[k].k != "spell":
-		return {"ok": false, "reason": "Усиления выдаются героям между боями"}
+		return {"ok": false, "reason": L.t("Усиления выдаются героям между боями")}
 	if rb.spells_left(rb.my_tag) <= 0:
-		return {"ok": false, "reason": "За один бой можно разыграть 2 заклинания"}
+		return {"ok": false, "reason": L.t("За один бой можно разыграть 2 заклинания")}
 	rb.used_spell(rb.my_tag)
 	hand.remove_at(hand_i)
 	_to_host("cast", [k, target_uid])
@@ -881,10 +881,10 @@ func _apply_result(r: Dictionary) -> void:
 		if bool(r.get("monster", false)) and r.outcome == "win":
 			r.awakened = Match.awaken_legends(m.p)
 			for a in r.awakened:
-				(r.notes as Array).append("Легенда пробудилась: %s %s" % [String(a.name), "★".repeat(int(a.star))])
+				(r.notes as Array).append(L.f("Легенда пробудилась: %s %s", [String(a.name), "★".repeat(int(a.star))]))
 			m._offer_player(m._gen_offers(m.p, true), "monster")
 		elif not bool(r.get("monster", false)) and r.outcome == "win" and int(r.streak) in [3, 5]:
-			(r.notes as Array).append("Серия из %d побед: выберите награду." % int(r.streak))
+			(r.notes as Array).append(L.f("Серия из %d побед: выберите награду.", int(r.streak)))
 			m._offer_player(m._gen_offers(m.p, false, int(r.streak)), "streak")
 	if rb:
 		rb.force_end()
@@ -927,16 +927,16 @@ func next_round() -> void:
 		waiting = true
 		_sync_rivals()
 		game._sync_all()
-		game.hud.set_hint("Бой этого раунда уже идёт — за вас играет прошлое поле. Ждём итог…")
+		game.hud.set_hint(L.t("Бой этого раунда уже идёт — за вас играет прошлое поле. Ждём итог…"))
 		_send_keep()
 		return
 	_sync_rivals()
 	game._sync_all()
 	game._show_event()
 	if m.free_roll > 0:
-		game.hud.toast("После поражения: первое обновление магазина бесплатно", "good")
+		game.hud.toast(L.t("После поражения: первое обновление магазина бесплатно"), "good")
 	if not m.income.is_empty():
-		game.hud.toast("+%d золота за раунд" % int(m.income.gold))
+		game.hud.toast(L.f("+%d золота за раунд", int(m.income.gold)))
 	_send_keep()
 
 func _c_game_over(place: int, list: Array) -> void:
@@ -948,13 +948,13 @@ func _c_game_over(place: int, list: Array) -> void:
 	_clear_resume()
 	Profile.end_game("win" if place == 1 else "lose", place, list.size())
 	var v: VBoxContainer = game._vbox(10)
-	v.add_child(game._ink("Вы забрали банк!" if place == 1 else "Ваше место: %d" % place, 44, "TitleLabel"))
+	v.add_child(game._ink(L.t("Вы забрали банк!") if place == 1 else L.f("Ваше место: %d", place), 44, "TitleLabel"))
 	var sorted := list.duplicate()
 	sorted.sort_custom(func(a, b): return (int(a.place) if int(a.place) > 0 else 99) < (int(b.place) if int(b.place) > 0 else 99))
 	for p in sorted:
-		v.add_child(game._ink("%d. %s — %d ОЗ%s" % [int(p.place), p.name, int(p.hp), " · бот" if p.bot else ""], 19))
+		v.add_child(game._ink(L.f("%d. %s — %d ОЗ%s", [int(p.place), p.name, int(p.hp), L.t(" · бот") if p.bot else ""]), 19))
 	v.add_child(game._stats_block(Profile.data.get("last", {})))
-	v.add_child(game._button("В главное меню", "net_leave", null, "GoldButton"))
+	v.add_child(game._button(L.t("В главное меню"), "net_leave", null, "GoldButton"))
 	game.hud.show_overlay(v)
 
 # =================== ведущий: раунд ===================
@@ -1030,7 +1030,7 @@ func _c_force_submit() -> void:
 	if Rules.board_count(m.p) == 0 and not Rules.all_units(m.p).is_empty():
 		Ai.arrange(m.p)
 	game._sync_all(false)
-	game.hud.toast("Время хода вышло — бой начинается", "bad")
+	game.hud.toast(L.t("Время хода вышло — бой начинается"), "bad")
 	ready_for_battle()
 
 func _check_all_submitted() -> void:
@@ -1118,7 +1118,7 @@ func _start_round_battles() -> void:
 			var o: Dictionary = H[other_id]
 			_to_peer(int(me_id), "battle_begin", [{"tag": tag, "units": b.units(), "ghost": ghost and tag == "home",
 				"hands": {"home": b.team_hand("home"), "away": b.team_hand("away")},
-				"opp": {"id": o.id, "name": o.name + (" (призрак)" if ghost and tag == "home" else ""), "hp": o.hp, "streak": o.streak,
+				"opp": {"id": o.id, "name": o.name + (L.t(" (призрак)") if ghost and tag == "home" else ""), "hp": o.hp, "streak": o.streak,
 					"board": o.snap.board, "allin": o.snap.allin and not ghost}}])
 		_reset_acks(bt)
 		for id in bt.acks:
@@ -1153,7 +1153,7 @@ func _plan_pairs(rn: int) -> void:
 			if k == 1 and ghost:
 				continue
 			var o: Dictionary = H[pr[1 - k]]
-			_to_peer(int(pr[k]), "next_opp", [{"round": rn, "id": o.id, "name": o.name + (" (призрак)" if ghost else ""),
+			_to_peer(int(pr[k]), "next_opp", [{"round": rn, "id": o.id, "name": o.name + (L.t(" (призрак)") if ghost else ""),
 				"hp": o.hp, "streak": o.streak, "board": Rules.clean_board(o.snap.get("board", [])), "allin": false}])
 
 ## Раунд Стража: каждый живой игрок (и бот) — против одного и того же отряда Стража. Ва-банка нет.
@@ -1187,12 +1187,12 @@ func _apply_monster(bt: Dictionary, res: Dictionary, results: Dictionary) -> voi
 	me.hp = maxi(0, int(me.hp) - dmg)
 	var notes: Array = []
 	if outcome == "win":
-		notes.append("%s повержен! Выберите награду." % mi.name)
+		notes.append(L.f("%s повержен! Выберите награду.", mi.name))
 		if me.bot:
 			Match.awaken_legends(me.side)
 			_bot_reward(me, true)
 	else:
-		notes.append("%s устоял: вы теряете %d ОЗ (половину урона раунда)." % [mi.name, dmg])
+		notes.append(L.f("%s устоял: вы теряете %d ОЗ (половину урона раунда).", [mi.name, dmg]))
 	if me.bot:
 		me.side.hp = me.hp
 	results[me.id] = {"outcome": outcome, "dmg_p": dmg, "dmg_e": 0, "notes": notes, "gold": 0, "card": "",
@@ -1406,16 +1406,16 @@ func _resolve_round() -> void:
 func _apply(me: Dictionary, them: Dictionary, outcome: String, dmg_me: int, dmg_them: int, my_all: bool, their_all: bool, results: Dictionary, _ghost: bool) -> void:
 	var notes: Array = []
 	if my_all:
-		notes.append("Ва-банк сыграл: соперник теряет вдвое больше." if outcome == "win" else ("Ва-банк не сыграл: вы теряете в 1,5 раза больше." if outcome == "lose" else "Ва-банк: ничья, без последствий."))
+		notes.append(L.t("Ва-банк сыграл: соперник теряет вдвое больше.") if outcome == "win" else (L.t("Ва-банк не сыграл: вы теряете в 1,5 раза больше.") if outcome == "lose" else L.t("Ва-банк: ничья, без последствий.")))
 		me.allin_cd = h_round + 3
 	if their_all:
-		notes.append("%s шёл ва-банк: %s." % [them.name, "он теряет в 1,5 раза больше" if outcome == "win" else ("вы теряете вдвое больше" if outcome == "lose" else "ничья")])
+		notes.append(L.f("%s шёл ва-банк: %s.", [them.name, L.t("он теряет в 1,5 раза больше") if outcome == "win" else (L.t("вы теряете вдвое больше") if outcome == "lose" else L.t("ничья"))]))
 	var gold := 0
 	var card := ""
 	if outcome == "win" and int(them.get("pre_streak", 0)) >= 3:
 		gold = int(them.pre_streak)
 		card = Rules.roll_magic(_rng)
-		notes.append("Награда за голову: +%d золота и карту «%s»." % [gold, Data.MAGIC[card].n])
+		notes.append(L.f("Награда за голову: +%d золота и карту «%s».", [gold, Data.MAGIC[card].n]))
 		if me.bot:
 			me.side.gold = int(me.side.gold) + gold
 	me.hp = maxi(0, int(me.hp) - dmg_me)
@@ -1438,7 +1438,7 @@ func _apply(me: Dictionary, them: Dictionary, outcome: String, dmg_me: int, dmg_
 func _resume_path() -> String:
 	# автотесты (запуск с параметрами) не трогают файл игрока; у параллельных прогонов — свои файлы
 	var args := OS.get_cmdline_user_args()
-	return "user://net_resume_test_%s.json" % " ".join(args).md5_text().left(8) if not args.is_empty() else "user://net_resume.json"
+	return L.f("user://net_resume_test_%s.json", " ").join(args).md5_text().left(8) if not args.is_empty() else "user://net_resume.json"
 
 func _save_resume() -> void:
 	if Net.is_host or _token == "" or _target.is_empty():
@@ -1466,7 +1466,7 @@ func _load_resume() -> Dictionary:
 func _resume_from_file() -> void:
 	var s := _load_resume()
 	if s.is_empty():
-		game.hud.toast("Партия, в которую можно вернуться, не найдена", "bad")
+		game.hud.toast(L.t("Партия, в которую можно вернуться, не найдена"), "bad")
 		show_menu(menu_kind)
 		return
 	_token = String(s.token)
@@ -1475,7 +1475,7 @@ func _resume_from_file() -> void:
 		my_name = String(s.get("name", ""))
 	Net.player_name = _nm()
 	Net.stop_lan_browse()
-	_begin_reconnect(0.0, "Возвращаемся в партию…")
+	_begin_reconnect(0.0, L.t("Возвращаемся в партию…"))
 
 ## Связь потеряна посреди партии: показываем окно и сами входим снова тем же способом.
 func _begin_reconnect(delay: float, title := "Связь потеряна — переподключаемся…") -> void:
@@ -1493,9 +1493,9 @@ func _begin_reconnect(delay: float, title := "Связь потеряна — п
 	game.in_battle = false
 	var v: VBoxContainer = game._vbox(12)
 	v.add_child(game._ink(title, 30, "TitleLabel"))
-	_reconn_lbl = game._ink("Ваше место за столом ждёт до %d минут: пока вас нет, за вас играет ваше прошлое поле." % int(RECONNECT_HOLD / 60), 17)
+	_reconn_lbl = game._ink(L.f("Ваше место за столом ждёт до %d минут: пока вас нет, за вас играет ваше прошлое поле.", int(RECONNECT_HOLD / 60)), 17)
 	v.add_child(_reconn_lbl)
-	v.add_child(game._button("Выйти в меню", "net_leave"))
+	v.add_child(game._button(L.t("Выйти в меню"), "net_leave"))
 	game.hud.show_overlay(v)
 	game._log_line("RECONNECT_BEGIN round=%d" % round_n)
 
@@ -1509,7 +1509,7 @@ func _reconnect_tick() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now > _reconn_until:
 		_reconnecting = false
-		game.hud.toast("Вернуться в партию не удалось: ведущий недоступен", "bad")
+		game.hud.toast(L.t("Вернуться в партию не удалось: ведущий недоступен"), "bad")
 		_clear_resume()
 		_leave_to_menu()
 		return
@@ -1517,8 +1517,8 @@ func _reconnect_tick() -> void:
 		return
 	_reconn_tries += 1
 	_reconn_next = now + RECONNECT_EVERY
-	_reconn_text("Попытка %d… (осталось %d с)%s" % [_reconn_tries, int(_reconn_until - now),
-		"\nЕсли ведущий вышел из игры, вернуться не получится." if _reconn_tries >= 3 else ""])
+	_reconn_text(L.t("Попытка %d… (осталось %d с)%s") % [_reconn_tries, int(_reconn_until - now),
+		L.t("\nЕсли ведущий вышел из игры, вернуться не получится.") if _reconn_tries >= 3 else ""])
 	Net.player_name = _nm()
 	Net.rejoin(_target)
 
@@ -1579,7 +1579,7 @@ func _c_resume(d: Dictionary) -> void:
 			if bool(d.submitted) or bool(d.battle):
 				waiting = true
 				m.phase = "wait"
-				game.hud.set_hint("Идёт бой — ждём итог раунда…")
+				game.hud.set_hint(L.t("Идёт бой — ждём итог раунда…"))
 			else:
 				waiting = false
 				m.phase = "shop"
@@ -1593,7 +1593,7 @@ func _c_resume(d: Dictionary) -> void:
 	_save_resume()
 	game._log_line("%s live=%s round=%d host_round=%d phase=%s hp=%d/%d gold=%d units=%d missed=%d" % ["RECONNECT_OK" if ok else "RECONNECT_BAD",
 		live, round_n, int(d.round), m.phase, int(m.p.hp), int(d.hp), int(m.p.gold), Rules.all_units(m.p).size(), res.size()])
-	game.hud.toast("Вы снова за столом", "good")
+	game.hud.toast(L.t("Вы снова за столом"), "good")
 
 ## Автотест: оборвать связь (как выдернутый кабель) и через 5 с войти снова.
 ## restart — заодно «забыть» партию, как после перезапуска игры: вход по токену из файла, состояние — от ведущего.
@@ -1659,7 +1659,7 @@ func _c_react(who: int, i: int) -> void:
 	if not bool(game.settings.get("reactions", true)) or view != "play":
 		return
 	if reactions:
-		reactions.bubble(who, "Вы" if who == _my_id() else nm, String(REACTIONS[i]))
+		reactions.bubble(who, L.t("Вы") if who == _my_id() else nm, String(REACTIONS[i]))
 
 ## Боты изредка реагируют на крупную победу или поражение.
 func _bot_reactions(results: Dictionary) -> void:

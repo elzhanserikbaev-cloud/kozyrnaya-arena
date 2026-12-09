@@ -115,12 +115,12 @@ func _process(delta: float) -> void:
 	_ws.poll()
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_CLOSED:
-		_fail("closed", "код %d %s" % [_ws.get_close_code(), _ws.get_close_reason()])
+		_fail("closed", L.f("код %d %s", [_ws.get_close_code(), _ws.get_close_reason()]))
 		return
 	if not is_open:
 		_open_timer += delta
 		if _open_timer > OPEN_TIMEOUT_SEC:
-			_fail("timeout", "сервер не ответил за %d с" % int(OPEN_TIMEOUT_SEC))
+			_fail("timeout", L.f("сервер не ответил за %d с", int(OPEN_TIMEOUT_SEC)))
 			return
 	if st != WebSocketPeer.STATE_OPEN:
 		return

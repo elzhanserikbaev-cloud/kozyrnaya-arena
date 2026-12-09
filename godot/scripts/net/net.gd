@@ -194,12 +194,12 @@ func version_string() -> String:
 func host_lan(port := LAN_PORT) -> void:
 	leave()
 	if not lan_supported():
-		_fail("Игра по локальной сети недоступна в браузере")
+		_fail(L.t("Игра по локальной сети недоступна в браузере"))
 		return
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_CLIENTS)
 	if err != OK:
-		_fail("Не удалось открыть порт %d — возможно, игра уже запущена или порт занят" % port)
+		_fail(L.f("Не удалось открыть порт %d — возможно, игра уже запущена или порт занят", port))
 		return
 	mode = "lan"
 	is_host = true
@@ -213,11 +213,11 @@ func host_lan(port := LAN_PORT) -> void:
 func join_lan(ip: String, port := LAN_PORT) -> void:
 	leave()
 	if not lan_supported():
-		_fail("Игра по локальной сети недоступна в браузере")
+		_fail(L.t("Игра по локальной сети недоступна в браузере"))
 		return
 	ip = ip.strip_edges()
 	if ip == "":
-		_fail("Не указан адрес хоста")
+		_fail(L.t("Не указан адрес хоста"))
 		return
 	mode = "lan"
 	is_host = false
@@ -254,7 +254,7 @@ func get_lan_games() -> Array:
 func host_online() -> void:
 	leave()
 	if not online_supported():
-		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		_fail(L.t("Онлайн-игра недоступна: нет модуля WebRTC"))
 		return
 	mode = "online"
 	is_host = true
@@ -270,10 +270,10 @@ func join_online(code: String) -> void:
 	leave()
 	code = normalize_code(code)
 	if not is_valid_code(code):
-		_fail("Неверный код комнаты: нужно %d символов (буквы и цифры)" % CODE_LEN)
+		_fail(L.f("Неверный код комнаты: нужно %d символов (буквы и цифры)", CODE_LEN))
 		return
 	if not online_supported():
-		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		_fail(L.t("Онлайн-игра недоступна: нет модуля WebRTC"))
 		return
 	mode = "online"
 	is_host = false
@@ -286,7 +286,7 @@ func join_online(code: String) -> void:
 	_ensure_sig()
 	var err: Error = _sig.open(CLIENT_PREFIX + PeerJSSignaling.random_token(16))
 	if err != OK:
-		_fail("Нет соединения с сервером комнат")
+		_fail(L.t("Нет соединения с сервером комнат"))
 
 
 ## Быстрая игра: найти открытый стол с людьми или самому стать ведущим свободного стола.
@@ -294,7 +294,7 @@ func quick_match() -> void:
 	var tries := _q_tries
 	leave()
 	if not online_supported():
-		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		_fail(L.t("Онлайн-игра недоступна: нет модуля WebRTC"))
 		return
 	mode = "online"
 	is_host = false
@@ -309,7 +309,7 @@ func quick_match() -> void:
 	_rtc_attempt = 0
 	_ensure_sig()
 	if _sig.open(CLIENT_PREFIX + PeerJSSignaling.random_token(16)) != OK:
-		_fail("Нет соединения с сервером комнат")
+		_fail(L.t("Нет соединения с сервером комнат"))
 
 
 ## Клиент: куда подключён сейчас — чтобы после обрыва войти снова тем же способом.
@@ -331,10 +331,10 @@ func rejoin(t: Dictionary) -> void:
 	var peer := String(t.get("peer", ""))
 	leave()
 	if peer == "":
-		_fail("Неизвестно, куда возвращаться")
+		_fail(L.t("Неизвестно, куда возвращаться"))
 		return
 	if not online_supported():
-		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		_fail(L.t("Онлайн-игра недоступна: нет модуля WebRTC"))
 		return
 	mode = "online"
 	is_host = false
@@ -347,7 +347,7 @@ func rejoin(t: Dictionary) -> void:
 	_deadline = Time.get_ticks_msec() + ONLINE_TOTAL_TIMEOUT
 	_ensure_sig()
 	if _sig.open(CLIENT_PREFIX + PeerJSSignaling.random_token(16)) != OK:
-		_fail("Нет соединения с сервером комнат")
+		_fail(L.t("Нет соединения с сервером комнат"))
 
 
 ## Ведущий быстрой игры: партия кончилась — уходим с сервера, стол свободен для других.
@@ -425,7 +425,7 @@ func _q_claim_next() -> void:
 		if _q_tries < QUICK_TRIES:
 			quick_match()
 		else:
-			_fail("Все столы быстрой игры заняты. Попробуйте позже или создайте комнату по коду")
+			_fail(L.t("Все столы быстрой игры заняты. Попробуйте позже или создайте комнату по коду"))
 		return
 	_q_phase = "claim"
 	quick_slot = int(_q_claim.pop_front())
@@ -435,7 +435,7 @@ func _q_claim_next() -> void:
 	_deadline = Time.get_ticks_msec() + 20000
 	_ensure_sig()
 	if _sig.open(quick_peer(quick_slot)) != OK:
-		_fail("Нет соединения с сервером комнат")
+		_fail(L.t("Нет соединения с сервером комнат"))
 
 
 ## Подключение к найденному столу не вышло (отказ/стол пропал) — ищем заново.
@@ -594,15 +594,15 @@ func _process(_delta: float) -> void:
 
 func _on_timeout() -> void:
 	if mode == "lan":
-		_fail("Хост %s не отвечает. Проверьте адрес и что вы в одной сети" % _lan_ip)
+		_fail(L.f("Хост %s не отвечает. Проверьте адрес и что вы в одной сети", _lan_ip))
 	elif is_host:
-		_fail("Нет соединения с сервером комнат. Проверьте интернет")
+		_fail(L.t("Нет соединения с сервером комнат. Проверьте интернет"))
 	elif _sig == null or not _sig.is_open:
-		_fail("Нет соединения с сервером комнат. Проверьте интернет")
+		_fail(L.t("Нет соединения с сервером комнат. Проверьте интернет"))
 	elif _my_mp_id == 0:
-		_fail("Комната не отвечает. Проверьте код и что хост не закрыл игру")
+		_fail(L.t("Комната не отвечает. Проверьте код и что хост не закрыл игру"))
 	else:
-		_fail("Не удалось установить прямое соединение с хостом (сеть блокирует WebRTC)")
+		_fail(L.t("Не удалось установить прямое соединение с хостом (сеть блокирует WebRTC)"))
 
 
 # ═════════════════════════ multiplayer ═════════════════════════
@@ -660,7 +660,7 @@ func _lan_try_connect() -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(_lan_ip, _lan_port)
 	if err != OK:
-		_fail("Неверный адрес хоста: %s" % _lan_ip)
+		_fail(L.f("Неверный адрес хоста: %s", _lan_ip))
 		return
 	multiplayer.multiplayer_peer = peer
 	_retry_at = Time.get_ticks_msec() + LAN_CONNECT_TIMEOUT
@@ -675,7 +675,7 @@ func _lan_attempt_failed() -> void:
 	if _lan_attempt < LAN_ATTEMPTS:
 		_lan_try_connect()
 	else:
-		_fail("Не удалось подключиться к %s:%d. Проверьте адрес, что хост создал игру и что брандмауэр не блокирует игру" % [_lan_ip, _lan_port])
+		_fail(L.f("Не удалось подключиться к %s:%d. Проверьте адрес, что хост создал игру и что брандмауэр не блокирует игру", [_lan_ip, _lan_port]))
 
 
 # ═════════════════════════ online: сигналинг ═════════════════════════
@@ -686,7 +686,7 @@ func _host_open_signaling(reconnect: bool) -> void:
 		room_code = make_code()
 	var err: Error = _sig.open(quick_peer(quick_slot) if quick else ROOM_PREFIX + room_code, reconnect)
 	if err != OK and not reconnect:
-		_fail("Нет соединения с сервером комнат")
+		_fail(L.t("Нет соединения с сервером комнат"))
 
 
 func _on_sig_opened(_id: String) -> void:
@@ -725,7 +725,7 @@ func _on_sig_failed(kind: String, detail: String) -> void:
 			if _host_id_attempt < HOST_ID_RETRIES:
 				_host_open_signaling(false)
 			else:
-				_fail("Не удалось создать комнату: сервер комнат занят, попробуйте позже")
+				_fail(L.t("Не удалось создать комнату: сервер комнат занят, попробуйте позже"))
 			return
 		if _phase == "ready":
 			# Уже играющие клиенты живут по WebRTC без сервера; переподключаемся ради новых.
@@ -734,15 +734,15 @@ func _on_sig_failed(kind: String, detail: String) -> void:
 			return
 		if kind == "id_taken":
 			return
-		_fail("Нет соединения с сервером комнат (%s)" % detail)
+		_fail(L.f("Нет соединения с сервером комнат (%s)", detail))
 	else:
 		if _phase == "ready":
 			return
 		push_warning("Net: сигналинг клиента: %s %s" % [kind, detail])
 		if kind == "error" and detail.to_lower().contains("id"):
-			_fail("Сервер комнат отклонил подключение: %s" % detail)
+			_fail(L.f("Сервер комнат отклонил подключение: %s", detail))
 		else:
-			_fail("Нет соединения с сервером комнат. Проверьте интернет")
+			_fail(L.t("Нет соединения с сервером комнат. Проверьте интернет"))
 
 
 func _on_sig_message(type: String, src: String, payload: Dictionary) -> void:
@@ -810,20 +810,20 @@ func _host_on_join(src: String, cid: String, payload: Dictionary) -> void:
 		return
 	var meta: Dictionary = payload.metadata
 	if int(meta.get("proto", 0)) != NET_PROTOCOL:
-		_host_reject(src, cid, "Версии игры не совпадают (у хоста %s). Обновите игру" % version_string())
+		_host_reject(src, cid, L.f("Версии игры не совпадают (у хоста %s). Обновите игру", version_string()))
 		return
 	var p = _pending.get(cid)
 	if p == null:
 		var back := bool(meta.get("resume", false))   # возврат в партию: место проверит токен (net_game)
 		if not accepting_players and not back:
-			_host_reject(src, cid, "Игра в этой комнате уже началась")
+			_host_reject(src, cid, L.t("Игра в этой комнате уже началась"))
 			return
 		var used := 0
 		for q in _pending.values():
 			if not q.connected:
 				used += 1
 		if multiplayer.get_peers().size() + used >= MAX_CLIENTS and not back:
-			_host_reject(src, cid, "Комната заполнена")
+			_host_reject(src, cid, L.t("Комната заполнена"))
 			return
 		p = {"src": src, "cid": cid, "mp_id": _next_mp_id, "conn": null, "t": Time.get_ticks_msec(), "connected": false}
 		_next_mp_id += 1
@@ -837,7 +837,7 @@ func _host_on_join(src: String, cid: String, payload: Dictionary) -> void:
 func _host_on_offer(src: String, cid: String, payload: Dictionary) -> void:
 	var p = _pending.get(cid)
 	if p == null or p.src != src:
-		_host_reject(src, cid, "Заявка устарела, подключитесь заново")
+		_host_reject(src, cid, L.t("Заявка устарела, подключитесь заново"))
 		return
 	var sdp = payload.get("sdp", {})
 	if typeof(sdp) != TYPE_DICTIONARY or str(sdp.get("type")) != "offer":
@@ -853,7 +853,7 @@ func _host_on_offer(src: String, cid: String, payload: Dictionary) -> void:
 		p.erase("answer")
 	var conn := _new_conn()
 	if conn == null:
-		_host_reject(src, cid, "У хоста не работает WebRTC")
+		_host_reject(src, cid, L.t("У хоста не работает WebRTC"))
 		return
 	p.conn = conn
 	p.offer_sdp = str(sdp.get("sdp"))
@@ -870,7 +870,7 @@ func _host_on_offer(src: String, cid: String, payload: Dictionary) -> void:
 			_sig.send("CANDIDATE", src, {"candidate": {"candidate": cand, "sdpMid": media, "sdpMLineIndex": index}, "type": "data", "connectionId": cid}))
 	var err := _rtc.add_peer(conn, p.mp_id)  # каналы данных создаёт сам WebRTCMultiplayerPeer (negotiated)
 	if err != OK:
-		_host_reject(src, cid, "Хост не смог принять игрока")
+		_host_reject(src, cid, L.t("Хост не смог принять игрока"))
 		_pending.erase(cid)
 		return
 	conn.set_remote_description("offer", p.offer_sdp)  # ответ придёт в session_description_created
@@ -907,9 +907,9 @@ func _client_tick(now: int) -> void:
 		if now > _join_next:
 			if _join_sends >= JOIN_MAX_SENDS:
 				if quick:
-					_q_retry_or_fail("Стол быстрой игры не отвечает")
+					_q_retry_or_fail(L.t("Стол быстрой игры не отвечает"))
 				else:
-					_fail("Комната не отвечает. Проверьте код и что хост не закрыл игру")
+					_fail(L.t("Комната не отвечает. Проверьте код и что хост не закрыл игру"))
 			else:
 				_client_send_join(false)
 		return
@@ -928,7 +928,7 @@ func _client_on_message(type: String, src: String, payload: Dictionary) -> void:
 		_q_on_probe_message(type, src, payload)
 		return
 	if quick and type == "EXPIRE" and src == _host_peer and _my_mp_id == 0 and _phase == "connecting":
-		_q_retry_or_fail("Стол быстрой игры пропал")
+		_q_retry_or_fail(L.t("Стол быстрой игры пропал"))
 		return
 	if type == "EXPIRE":
 		if src != _host_peer or _my_mp_id != 0 or _phase != "connecting":
@@ -936,7 +936,7 @@ func _client_on_message(type: String, src: String, payload: Dictionary) -> void:
 		# Хоста нет на сервере (или ещё не зарегистрировался) — переспросить пару раз.
 		_expire_count += 1
 		if _expire_count > EXPIRE_RETRIES:
-			_fail("Комната %s не найдена. Проверьте код" % room_code)
+			_fail(L.f("Комната %s не найдена. Проверьте код", room_code))
 		else:
 			_retry_at = Time.get_ticks_msec() + EXPIRE_RETRY_DELAY
 		return
@@ -949,7 +949,7 @@ func _client_on_message(type: String, src: String, payload: Dictionary) -> void:
 				return
 			match _ctl_kind(payload):
 				"reject":
-					var why := str(payload.metadata.get("reason", "Хост отклонил подключение"))
+					var why := str(payload.metadata.get("reason", L.t("Хост отклонил подключение")))
 					if quick:
 						_q_retry_or_fail(why)
 					else:
@@ -974,12 +974,12 @@ func _client_on_message(type: String, src: String, payload: Dictionary) -> void:
 				_pending_cands.append(payload.get("candidate", {}))
 		"LEAVE":
 			if _phase == "connecting":
-				_fail("Хост закрыл комнату")
+				_fail(L.t("Хост закрыл комнату"))
 
 
 func _client_start_rtc(mp_id: int) -> void:
 	if mp_id < 2:
-		_fail("Хост прислал неверные данные подключения")
+		_fail(L.t("Хост прислал неверные данные подключения"))
 		return
 	_my_mp_id = mp_id
 	_rtc_attempt += 1
@@ -992,7 +992,7 @@ func _client_start_rtc(mp_id: int) -> void:
 	_rtc.create_client(mp_id)
 	_conn = _new_conn()
 	if _conn == null:
-		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		_fail(L.t("Онлайн-игра недоступна: нет модуля WebRTC"))
 		return
 	var conn := _conn
 	var cid := _cid
@@ -1017,7 +1017,7 @@ func _client_start_rtc(mp_id: int) -> void:
 ## Попытка WebRTC не удалась (ICE failed/таймаут) — новая заявка и новый id, пока есть попытки.
 func _client_rtc_failed() -> void:
 	if _rtc_attempt >= RTC_ATTEMPTS:
-		_fail("Не удалось установить прямое соединение с хостом (сеть блокирует WebRTC)")
+		_fail(L.t("Не удалось установить прямое соединение с хостом (сеть блокирует WebRTC)"))
 		return
 	if _conn:
 		_conn.close()

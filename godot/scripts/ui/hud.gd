@@ -134,13 +134,13 @@ func _build_top() -> void:
 	var rp := PanelContainer.new()
 	rp.theme_type_variation = "ChipPanel"
 	rp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lbl_round = _label("Раунд 1", "TitleLabel", 15)
+	lbl_round = _label(L.t("Раунд 1"), "TitleLabel", 15)
 	rp.add_child(lbl_round)
 	h.add_child(rp)
 	timer_box = PanelContainer.new()
 	timer_box.theme_type_variation = "ChipPanel"
 	timer_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	timer_box.tooltip_text = "Время на ход в сетевой игре. Вышло — бой начнётся сам, ваши герои встанут на линию."
+	timer_box.tooltip_text = L.t("Время на ход в сетевой игре. Вышло — бой начнётся сам, ваши герои встанут на линию.")
 	timer_box.visible = false
 	timer_lbl = _label("", "TitleLabel", 17)
 	timer_box.add_child(timer_lbl)
@@ -151,8 +151,8 @@ func _build_top() -> void:
 	var hp := PanelContainer.new()
 	hp.theme_type_variation = "ChipPanel"
 	hp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hp.tooltip_text = "Ваша покерная рука: комбинация из героев на линии боя и её бонус всему отряду."
-	hand_chip = _label("Старшая карта", "TitleLabel", 15)
+	hp.tooltip_text = L.t("Ваша покерная рука: комбинация из героев на линии боя и её бонус всему отряду.")
+	hand_chip = _label(L.t("Старшая карта"), "TitleLabel", 15)
 	hand_chip.add_theme_color_override("font_color", UiTheme.GOLD)
 	hp.add_child(hand_chip)
 	h.add_child(hp)
@@ -165,15 +165,15 @@ func _build_top() -> void:
 	chips_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chips_box.add_theme_constant_override("separation", 8)
 	h.add_child(chips_box)
-	btn_side = _btn("Сведения", "side", "GhostButton")
-	btn_side.tooltip_text = "Показать или скрыть панель: рука, союзы стихий, описание карты и журнал боя."
+	btn_side = _btn(L.t("Сведения"), "side", "GhostButton")
+	btn_side.tooltip_text = L.t("Показать или скрыть панель: рука, союзы стихий, описание карты и журнал боя.")
 	h.add_child(btn_side)
-	btn_sound = _btn("Звук", "sound", "GhostButton")
-	btn_sound.tooltip_text = "Включить или выключить звук"
+	btn_sound = _btn(L.t("Звук"), "sound", "GhostButton")
+	btn_sound.tooltip_text = L.t("Включить или выключить звук")
 	h.add_child(btn_sound)
 	btn_sound.visible = false     # 2.6.0: звук и правила — в «Меню»
-	var mb := _btn("Меню", "pause", "GhostButton")
-	mb.tooltip_text = "Звук, правила, настройки, выход в главное меню"
+	var mb := _btn(L.t("Меню"), "pause", "GhostButton")
+	mb.tooltip_text = L.t("Звук, правила, настройки, выход в главное меню")
 	h.add_child(mb)
 
 func _hp_block(me: bool) -> Control:
@@ -184,7 +184,7 @@ func _hp_block(me: bool) -> Control:
 	ic.custom_minimum_size = Vector2(22, 22)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var name_l := _label("Вы" if me else "Соперник", "MutedLabel", 15)
+	var name_l := _label(L.t("Вы") if me else L.t("Соперник"), "MutedLabel", 15)
 	if not me:
 		name_l.clip_text = true
 		name_l.custom_minimum_size.x = 96
@@ -225,16 +225,16 @@ func _build_side() -> void:
 	v.add_theme_constant_override("separation", 10)
 	sc.add_child(v)
 	# рука
-	var hs := _section("Ваша рука")
-	hand_name = _label("Старшая карта", "TitleLabel", 24)
-	hand_bonus = _label("без бонуса", "MutedLabel")
+	var hs := _section(L.t("Ваша рука"))
+	hand_name = _label(L.t("Старшая карта"), "TitleLabel", 24)
+	hand_bonus = _label(L.t("без бонуса"), "MutedLabel")
 	hand_cards = HFlowContainer.new()
 	hand_cards.add_theme_constant_override("h_separation", 4)
 	hs.add_child(hand_name); hs.add_child(hand_cards); hs.add_child(hand_bonus)
 	v.add_child(hs)
 	v.add_child(HSeparator.new())
 	# союзы
-	var ts := _section("Союзы стихий")
+	var ts := _section(L.t("Союзы стихий"))
 	traits_grid = GridContainer.new()
 	traits_grid.columns = 2
 	traits_grid.add_theme_constant_override("h_separation", 6)
@@ -243,7 +243,7 @@ func _build_side() -> void:
 	v.add_child(ts)
 	v.add_child(HSeparator.new())
 	# 2.8.0: союзы классов и аугменты
-	var cs2 := _section("Союзы классов")
+	var cs2 := _section(L.t("Союзы классов"))
 	classes_grid = GridContainer.new()
 	classes_grid.columns = 2
 	classes_grid.add_theme_constant_override("h_separation", 6)
@@ -251,7 +251,7 @@ func _build_side() -> void:
 	cs2.add_child(classes_grid)
 	v.add_child(cs2)
 	v.add_child(HSeparator.new())
-	augs_section = _section("Аугменты")
+	augs_section = _section(L.t("Аугменты"))
 	augs_label = _label("", "", 14)
 	augs_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	augs_label.custom_minimum_size.x = SIDE_W - 50
@@ -259,7 +259,7 @@ func _build_side() -> void:
 	v.add_child(augs_section)
 	v.add_child(HSeparator.new())
 	# карта
-	var cs := _section("Карта")
+	var cs := _section(L.t("Карта"))
 	info_box = VBoxContainer.new()
 	var ih := HBoxContainer.new()
 	info_tex = TextureRect.new()
@@ -270,7 +270,7 @@ func _build_side() -> void:
 	info_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ih.add_child(info_tex); ih.add_child(info_title)
-	info_text = _label("Наведите на карту, чтобы увидеть способность.", "", 15)
+	info_text = _label(L.t("Наведите на карту, чтобы увидеть способность."), "", 15)
 	info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_text.custom_minimum_size.x = SIDE_W - 50
 	info_box.add_child(ih); info_box.add_child(info_text)
@@ -278,7 +278,7 @@ func _build_side() -> void:
 	v.add_child(cs)
 	v.add_child(HSeparator.new())
 	# журнал
-	var ls := _section("Журнал боя")
+	var ls := _section(L.t("Журнал боя"))
 	log_box = RichTextLabel.new()
 	log_box.bbcode_enabled = true
 	log_box.fit_content = true
@@ -310,7 +310,7 @@ func _build_bottom() -> void:
 	lbl_gold = _label("0", "TitleLabel", 30)
 	lbl_income = _label("", "MutedLabel")
 	gh.add_child(coin); gh.add_child(lbl_gold); gh.add_child(lbl_income)
-	lbl_level = _label("Уровень 1 · поле до 2 карт", "", 15)
+	lbl_level = _label(L.t("Уровень 1 · поле до 2 карт"), "", 15)
 	bar_xp = ProgressBar.new()
 	bar_xp.theme_type_variation = "XpBar"
 	bar_xp.custom_minimum_size = Vector2(180, 8)
@@ -334,15 +334,15 @@ func _build_bottom() -> void:
 	shop_grid.add_theme_constant_override("h_separation", 8)
 	shop_grid.add_theme_constant_override("v_separation", 8)
 	var tips := {
-		"reroll": "Обновить витрину: 5 новых героев и 2 карты магии. Стоит 2 золота (после поражения первое обновление бесплатно).",
-		"xp": "Купить 4 опыта за 4 золота. Новый уровень — больше героев на поле и выше шанс сильных карт.",
-		"lock": "Сохранить витрину: в следующем раунде магазин не обновится, и эти карты можно будет купить позже.",
-		"sell": "Продать выбранного героя (клик по карте на столе). Можно и просто перетащить карту на монеты.",
-		"allin": "Ва-банк, когда вы отстаёте: победа — соперник теряет вдвое больше ОЗ, поражение — вы в 1,5 раза больше. Раз в 3 раунда.",
-		"fight": "Начать бой. Герои на линии сражаются сами, заклинания из руки магии можно разыграть в бою.",
+		"reroll": L.t("Обновить витрину: 5 новых героев и 2 карты магии. Стоит 2 золота (после поражения первое обновление бесплатно)."),
+		"xp": L.t("Купить 4 опыта за 4 золота. Новый уровень — больше героев на поле и выше шанс сильных карт."),
+		"lock": L.t("Сохранить витрину: в следующем раунде магазин не обновится, и эти карты можно будет купить позже."),
+		"sell": L.t("Продать выбранного героя (клик по карте на столе). Можно и просто перетащить карту на монеты."),
+		"allin": L.t("Ва-банк, когда вы отстаёте: победа — соперник теряет вдвое больше ОЗ, поражение — вы в 1,5 раза больше. Раз в 3 раунда."),
+		"fight": L.t("Начать бой. Герои на линии сражаются сами, заклинания из руки магии можно разыграть в бою."),
 	}
-	for spec in [["reroll", "Новые карты", "BlueButton", 2], ["xp", "Опыт +4", "BlueButton", 4], ["lock", "Сохранить витрину", "", 0],
-			["sell", "Продать", "", 0], ["allin", "Ва-банк", "RedButton", 0], ["fight", "В бой!", "GoldButton", 0]]:
+	for spec in [["reroll", L.t("Новые карты"), "BlueButton", 2], ["xp", L.t("Опыт +4"), "BlueButton", 4], ["lock", L.t("Сохранить витрину"), "", 0],
+			["sell", L.t("Продать"), "", 0], ["allin", L.t("Ва-банк"), "RedButton", 0], ["fight", L.t("В бой!"), "GoldButton", 0]]:
 		var b := _btn(spec[1], spec[0], spec[2])
 		b.custom_minimum_size = Vector2(168, 40)
 		b.tooltip_text = tips[spec[0]]
@@ -356,10 +356,10 @@ func _build_bottom() -> void:
 	speed_grid.columns = 2
 	speed_grid.add_theme_constant_override("h_separation", 8)
 	speed_grid.add_theme_constant_override("v_separation", 8)
-	for spec in [["speed", "Скорость ×1", 1], ["speed", "Скорость ×2", 2], ["speed", "Скорость ×4", 4], ["skip", "Пропустить", null]]:
+	for spec in [["speed", L.t("Скорость ×1"), 1], ["speed", L.t("Скорость ×2"), 2], ["speed", L.t("Скорость ×4"), 4], ["skip", L.t("Пропустить"), null]]:
 		var b := _btn(spec[1], spec[0], "", spec[2])
 		b.custom_minimum_size = Vector2(168, 40)
-		btns["%s%s" % [spec[0], str(spec[2]) if spec[2] != null else ""]] = b
+		btns[L.f("%s%s", [spec[0], str(spec[2]) if spec[2] != null else ""])] = b
 		speed_grid.add_child(b)
 	speed_grid.visible = false
 	h.add_child(speed_grid)
@@ -370,7 +370,7 @@ func _build_bottom() -> void:
 	shop_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var heroes := VBoxContainer.new()
 	heroes.add_theme_constant_override("separation", 2)
-	shop_head = _label("ГЕРОИ · клик — купить, цена справа сверху", "HeaderLabel")
+	shop_head = _label(L.t("ГЕРОИ · клик — купить, цена справа сверху"), "HeaderLabel")
 	heroes.add_child(shop_head)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 8)
@@ -383,7 +383,7 @@ func _build_bottom() -> void:
 	shop_box.add_child(VSeparator.new())
 	var magic := VBoxContainer.new()
 	magic.add_theme_constant_override("separation", 2)
-	var mh := _label("✦ МАГИЯ · заклинания", "HeaderLabel")
+	var mh := _label(L.t("✦ МАГИЯ · заклинания"), "HeaderLabel")
 	mh.add_theme_color_override("font_color", MAGIC_COL.lightened(0.35))
 	magic.add_child(mh)
 	var mrow := HBoxContainer.new()
@@ -451,7 +451,7 @@ func set_price(key: String, text: String) -> void:
 
 func toggle_side() -> void:
 	side.visible = not side.visible
-	btn_side.text = "Скрыть" if side.visible else "Сведения"
+	btn_side.text = L.t("Скрыть") if side.visible else L.t("Сведения")
 	_place_right_col()
 
 func _card_button(action: String, i: int, w := 120) -> TextureButton:
@@ -519,7 +519,7 @@ func _build_hand() -> void:
 	v.position = Vector2(16, TOP_H + 10)
 	root.add_child(v)
 	hand_col = v
-	hand_title = _label("Рука магии 0/5", "HeaderLabel", 16)
+	hand_title = _label(L.t("Рука магии 0/5"), "HeaderLabel", 16)
 	v.add_child(hand_title)
 	hand_box = HBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 6)
@@ -616,7 +616,7 @@ func _build_table() -> void:
 	table_box.custom_minimum_size.x = 214
 	table_box.visible = false
 	table_box.mouse_filter = Control.MOUSE_FILTER_PASS
-	table_box.tooltip_text = "Все игроки за столом и их очки здоровья. ⚔ — ваш соперник в следующем бою."
+	table_box.tooltip_text = L.t("Все игроки за столом и их очки здоровья. ⚔ — ваш соперник в следующем бою.")
 	root.add_child(table_box)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -645,16 +645,16 @@ func set_table(rows: Array, next_text: String) -> void:
 		var mark := _label("⚔" if r.next else "", "", 15)
 		mark.custom_minimum_size.x = 16
 		mark.add_theme_color_override("font_color", Color("e06a5a"))
-		var nm := _label(("Вы" if r.me else String(r.name)) + (" · нет связи" if r.get("off", false) else ""), "", 15)
+		var nm := _label((L.t("Вы") if r.me else String(r.name)) + (L.t(" · нет связи") if r.get("off", false) else ""), "", 15)
 		if r.get("off", false):
-			nm.tooltip_text = "Нет связи: место ждёт игрока до 3 минут, пока за него играет его прошлое поле."
+			nm.tooltip_text = L.t("Нет связи: место ждёт игрока до 3 минут, пока за него играет его прошлое поле.")
 			nm.mouse_filter = Control.MOUSE_FILTER_PASS
 			h.modulate = Color(1, 1, 1, 0.6)
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm.custom_minimum_size.x = 100
-		var val := _label(str(r.hp) if r.alive else "%d-е" % int(r.place), "TitleLabel", 15)
+		var val := _label(str(r.hp) if r.alive else L.f("%d-е", int(r.place)), "TitleLabel", 15)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		val.custom_minimum_size.x = 44
 		if r.me:
@@ -678,7 +678,7 @@ func set_timer(secs: int, waiting := false) -> void:
 	timer_box.visible = secs >= 0
 	if secs < 0:
 		return
-	timer_lbl.text = ("Ждём других: %d с" if waiting else "Ход: %d с") % secs
+	timer_lbl.text = (L.t("Ждём других: %d с") if waiting else L.t("Ход: %d с")) % secs
 	timer_lbl.add_theme_color_override("font_color", Color("ff6a55") if secs <= 10 and not waiting else (UiTheme.MUTED if waiting else UiTheme.GOLD))
 
 # ---------- обновление ----------
@@ -750,10 +750,10 @@ func set_class_info(classes: Dictionary, augs: Array) -> void:
 		cell.theme_type_variation = "ChipPanel"
 		cell.custom_minimum_size = Vector2(126, 58)
 		cell.modulate = Color.WHITE if lv > 0 else Color(1, 1, 1, 0.6)
-		cell.tooltip_text = "%s — %s.\n2 разных героя: %s\n%d: %s\nБонус получают только герои этого класса." % [ci.n, ci.about, ci.desc1, need2, ci.desc2]
+		cell.tooltip_text = L.f("%s — %s.\n2 разных героя: %s\n%d: %s\nБонус получают только герои этого класса.", [ci.n, ci.about, ci.desc1, need2, ci.desc2])
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 0)
-		var t := _label("%s %d/%d" % [ci.n, n, 2 if n < 2 else need2], "TitleLabel", 15)
+		var t := _label(L.f("%s %d/%d", [ci.n, n, 2 if n < 2 else need2]), "TitleLabel", 15)
 		t.add_theme_color_override("font_color", (ci.color as Color).lightened(0.3))
 		var dsc := _label(Data.class_text(k, max(lv, 1)), "MutedLabel", 13)
 		dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -765,12 +765,12 @@ func set_class_info(classes: Dictionary, augs: Array) -> void:
 	var lines: Array = []
 	for a in augs:
 		if Data.AUGS.has(a):
-			lines.append("• %s — %s" % [Data.AUGS[a].n, Data.AUGS[a].d])
+			lines.append(L.f("• %s — %s", [Data.AUGS[a].n, Data.AUGS[a].d]))
 	augs_label.text = "\n".join(lines)
 
 func set_hand_info(hand_key: String, cards: Array, traits: Dictionary) -> void:
 	var bonus: String = Data.hand_text(hand_key)
-	hand_chip.text = Data.HANDS[hand_key].n + ("" if bonus == "без бонуса" else " · " + bonus)
+	hand_chip.text = Data.HANDS[hand_key].n + ("" if bonus == L.t("без бонуса") else " · " + bonus)
 	for c in trait_chips.get_children():
 		c.queue_free()
 	for s in ["S", "H", "D", "C"]:
@@ -781,7 +781,7 @@ func set_hand_info(hand_key: String, cards: Array, traits: Dictionary) -> void:
 		chip.theme_type_variation = "ChipPanel"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		chip.modulate = Color.WHITE if lv_ > 0 else Color(1, 1, 1, 0.5)
-		chip.tooltip_text = "%s: %d из %d разных героев.\n2 героя: %s\n4 героя: %s" % [su.name, n_, 2 if n_ < 2 else 4, Data.trait_text(s, 1), Data.trait_text(s, 2)]
+		chip.tooltip_text = L.f("%s: %d из %d разных героев.\n2 героя: %s\n4 героя: %s", [su.name, n_, 2 if n_ < 2 else 4, Data.trait_text(s, 1), Data.trait_text(s, 2)])
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 3)
 		var em := TextureRect.new()
@@ -825,7 +825,7 @@ func set_hand_info(hand_key: String, cards: Array, traits: Dictionary) -> void:
 		em.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 0)
-		var t := _label("%s %d/%d" % [su.name, n, 2 if n < 2 else 4], "TitleLabel", 15)
+		var t := _label(L.f("%s %d/%d", [su.name, n, 2 if n < 2 else 4]), "TitleLabel", 15)
 		t.add_theme_color_override("font_color", su.color.lightened(0.4))
 		var dsc := _label(Data.trait_text(s, max(lv, 1)), "MutedLabel", 13)
 		dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -842,7 +842,7 @@ func show_info(tex: Texture2D, title: String, text: String) -> void:
 
 func add_log(text: String, col := "") -> void:
 	if col != "":
-		log_box.append_text("[color=%s]%s[/color]\n" % [col, text])
+		log_box.append_text(L.f("[color=%s]%s[/color]\n", [col, text]))
 	else:
 		log_box.append_text(text + "\n")
 	var lines := log_box.get_parsed_text().split("\n")
@@ -856,17 +856,17 @@ func clear_log() -> void:
 func set_econ(gold: int, income_text: String, level: int, xp: int, xp_need: int, cap: int) -> void:
 	lbl_gold.text = str(gold)
 	lbl_income.text = income_text
-	lbl_level.text = "Уровень %d · поле до %d карт" % [level, cap]
+	lbl_level.text = L.f("Уровень %d · поле до %d карт", [level, cap])
 	bar_xp.max_value = maxi(1, xp_need)
 	bar_xp.value = xp if xp_need > 0 else xp_need
-	lbl_xp.text = ("%d/%d опыта" % [xp, xp_need]) if xp_need > 0 else "Максимальный уровень"
+	lbl_xp.text = (L.f("%d/%d опыта", [xp, xp_need])) if xp_need > 0 else L.t("Максимальный уровень")
 	var o: Array = Data.ODDS[level]
 	var cols := ["#c9bfae", "#7fc77a", "#6fa3e8", "#c07ad8", "#f0c24f"]
 	var parts := []
 	for i in 5:
-		parts.append("[color=%s]%d%%[/color]" % [cols[i], o[i]])
-	lbl_odds.text = "Шансы: " + "  ".join(parts)
-	econ_box.tooltip_text = "Уровень %d: на поле до %d героев.\nШансы героев в магазине по цене 1 · 2 · 3 · 4 · 5 золота:\n%d%% · %d%% · %d%% · %d%% · %d%%" % [level, cap, o[0], o[1], o[2], o[3], o[4]]
+		parts.append(L.f("[color=%s]%d%%[/color]", [cols[i], o[i]]))
+	lbl_odds.text = L.t("Шансы: ") + "  ".join(parts)
+	econ_box.tooltip_text = L.f("Уровень %d: на поле до %d героев.\nШансы героев в магазине по цене 1 · 2 · 3 · 4 · 5 золота:\n%d%% · %d%% · %d%% · %d%% · %d%%", [level, cap, o[0], o[1], o[2], o[3], o[4]])
 
 func set_shop(ids: Array, gold: int) -> void:
 	for i in shop_buttons.size():
@@ -982,7 +982,7 @@ func show_zoom_hero(u: Dictionary, near: Vector2) -> void:
 	sl.text = "★".repeat(int(u.star)) if int(u.star) > 1 else ""
 	sl.add_theme_color_override("font_color", Color("ffd45a") if int(u.star) >= 3 else Color("eef3ff"))
 	var cls: String = Data.class_of(String(u.id))
-	zoom_class.text = ("Класс: " + String(Data.CLASSES[cls].one)) if cls != "" else ""
+	zoom_class.text = (L.t("Класс: ") + String(Data.CLASSES[cls].one)) if cls != "" else ""
 	if cls != "":
 		zoom_class.add_theme_color_override("font_color", (Data.CLASSES[cls].color as Color).lightened(0.3))
 	var vs := root.get_viewport_rect().size
@@ -999,7 +999,7 @@ func hide_zoom() -> void:
 		zoom_box.visible = false
 
 func set_hand(keys: Array, round_n: int, selected := -1, battle := false) -> void:
-	hand_title.text = ("Рука магии · заклинаний за бой" if battle else "Рука магии %d/%d") % ([] if battle else [keys.size(), Data.HAND_MAX])
+	hand_title.text = (L.t("Рука магии · заклинаний за бой") if battle else L.t("Рука магии %d/%d")) % ([] if battle else [keys.size(), Data.HAND_MAX])
 	for i in hand_buttons.size():
 		var tb: TextureButton = hand_buttons[i]
 		if i < keys.size():

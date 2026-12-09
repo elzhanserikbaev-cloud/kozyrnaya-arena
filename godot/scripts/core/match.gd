@@ -65,8 +65,8 @@ func new_game(difficulty: String = "normal") -> void:
 	Rules.next_uid_value = 1
 	diff = difficulty
 	round_n = 1
-	p = Rules.new_side("Вы")
-	ai = Rules.new_side("Соперник")
+	p = Rules.new_side(L.t("Вы"))
+	ai = Rules.new_side(L.t("Соперник"))
 	locked = false
 	battle = null
 	last_result = {}
@@ -160,7 +160,7 @@ static func gen_aug_offers(side: Dictionary, r: Rng) -> Array:
 	while out.size() < 3 and pool.size() > 0:
 		var k: String = pool[r.next_int(pool.size())]
 		pool.erase(k)
-		out.append({"type": "aug", "key": k, "title": str(D.AUGS[k]["n"]), "desc": str(D.AUGS[k]["d"]) + " Действует до конца партии."})
+		out.append({"type": "aug", "key": k, "title": str(D.AUGS[k]["n"]), "desc": str(D.AUGS[k]["d"]) + L.t(" Действует до конца партии.")})
 	return out
 
 # ---------- 2.6.0: быстрый старт и «Перекрёсток» (только дополнения, не классика) ----------
@@ -197,18 +197,18 @@ func _gen_event_offers(side: Dictionary) -> Array:
 				var draws: Array = Rules.draw_ids(side, D.ODDS[lv])
 				var hid: String = draws[rng.next_int(draws.size())] if draws.size() > 0 else Rules.roll_id(lv, rng)
 				var hd: Dictionary = D.HEROES[hid]
-				var better: String = " Улучшит вашу покерную руку." if draws.has(hid) else ""
-				out.append({"type": "hero", "id": hid, "star": 1, "title": "Таверна: %s" % hd["n"],
-					"desc": "Герой ★ бесплатно. %s%s, %s. %s: %s%s%s" % [Rules.rank_label(int(hd["r"])), D.SUITS[hd["s"]]["sym"], D.SUITS[hd["s"]]["name"],
+				var better: String = L.t(" Улучшит вашу покерную руку.") if draws.has(hid) else ""
+				out.append({"type": "hero", "id": hid, "star": 1, "title": L.f("Таверна: %s", hd["n"]),
+					"desc": L.t("Герой ★ бесплатно. %s%s, %s. %s: %s%s%s") % [Rules.rank_label(int(hd["r"])), D.SUITS[hd["s"]]["sym"], D.SUITS[hd["s"]]["name"],
 						hd["ab"]["n"], D.ab_desc(hid, 1), better, _space_note(side, hid, 1)]})
 			"magic":
 				var k1: String = Rules.roll_magic(rng)
-				out.append({"type": "magic", "keys": [k1], "title": "Лавка мага",
-					"desc": "«%s» в руку бесплатно (если рука полна — продаётся за свою цену)." % D.MAGIC[k1]["n"]})
+				out.append({"type": "magic", "keys": [k1], "title": L.t("Лавка мага"),
+					"desc": L.f("«%s» в руку бесплатно (если рука полна — продаётся за свою цену).", D.MAGIC[k1]["n"])})
 			"xp":
-				out.append({"type": "xp", "amount": 4, "title": "Тренировка", "desc": "+4 опыта бесплатно — как «Опыт +4»."})
+				out.append({"type": "xp", "amount": 4, "title": L.t("Тренировка"), "desc": L.t("+4 опыта бесплатно — как «Опыт +4».")})
 			"gold":
-				out.append({"type": "gold", "amount": 4, "title": "Находка", "desc": "+4 золота сразу."})
+				out.append({"type": "gold", "amount": 4, "title": L.t("Находка"), "desc": L.t("+4 золота сразу.")})
 	return out
 
 func next_round() -> bool:
@@ -229,11 +229,11 @@ func buy(i: int) -> Dictionary:
 	var id: String = shop[i]
 	var cost: int = D.HEROES[id]["c"]
 	if int(p["gold"]) < cost:
-		return _fail("Не хватает золота")
+		return _fail(L.t("Не хватает золота"))
 	var u: Dictionary = Rules.new_unit(id)
 	var res: Dictionary = Rules.gain_unit(p, u)
 	if not res["ok"]:
-		return _fail("Скамья заполнена. Продайте карту или выставьте её на поле.")
+		return _fail(L.t("Скамья заполнена. Продайте карту или выставьте её на поле."))
 	p["gold"] = int(p["gold"]) - cost
 	shop[i] = null
 	return {"ok": true, "unit": u, "merged": res["merged"]}
@@ -244,9 +244,9 @@ func buy_magic(i: int) -> Dictionary:
 	var k: String = magic_shop[i]
 	var c: int = D.MAGIC[k]["c"]
 	if int(p["gold"]) < c:
-		return _fail("Не хватает золота")
+		return _fail(L.t("Не хватает золота"))
 	if (p["hand"] as Array).size() >= D.HAND_MAX:
-		return _fail("В руке магии помещается 5 карт")
+		return _fail(L.t("В руке магии помещается 5 карт"))
 	p["gold"] = int(p["gold"]) - c
 	(p["hand"] as Array).append(k)
 	magic_shop[i] = null
@@ -257,7 +257,7 @@ func can_reroll() -> bool:
 
 func reroll() -> Dictionary:
 	if not can_reroll():
-		return _fail("Не хватает золота")
+		return _fail(L.t("Не хватает золота"))
 	if free_roll > 0:
 		free_roll = 0
 	else:
@@ -298,12 +298,12 @@ func move(from_zone: String, from_i: int, to_zone: String, to_i: int) -> Diction
 	if a == null or (from_zone == to_zone and from_i == to_i):
 		return _fail("")
 	if to_zone == "board" and from_zone == "bench" and b == null and Rules.board_count(p) >= Rules.cap_of(int(p["level"])):
-		return _fail("На поле сейчас помещается %d карт. Поднимите уровень, чтобы ставить больше." % Rules.cap_of(int(p["level"])))
+		return _fail(L.f("На поле сейчас помещается %d карт. Поднимите уровень, чтобы ставить больше.", Rules.cap_of(int(p["level"]))))
 	if from_zone != to_zone:
 		var incoming: Variant = a if to_zone == "board" else b
 		var outgoing: Variant = b if to_zone == "board" else a
 		if Rules.is_legend(incoming) and not Rules.is_legend(outgoing) and Rules.legend_count(Rules.board_units(p)) >= Rules.LEGEND_BOARD_MAX:
-			return _fail("На поле может стоять только одна легенда.")
+			return _fail(L.t("На поле может стоять только одна легенда."))
 	p[from_zone][from_i] = b
 	p[to_zone][to_i] = a
 	return {"ok": true}
@@ -335,11 +335,11 @@ func use_item(hand_i: int, zone: String, i: int) -> Dictionary:
 		return _fail("")
 	var k: String = hand[hand_i]
 	if D.MAGIC[k]["k"] != "item":
-		return _fail("Заклинание разыгрывается во время боя")
+		return _fail(L.t("Заклинание разыгрывается во время боя"))
 	if not u.get("items") is Array:
 		u["items"] = []
 	if (u["items"] as Array).size() >= 2:
-		return _fail("У героя уже 2 усиления")
+		return _fail(L.t("У героя уже 2 усиления"))
 	(u["items"] as Array).append(k)
 	hand.remove_at(hand_i)
 	return {"ok": true, "unit": u, "key": k}
@@ -361,9 +361,9 @@ func feed_reason(recv_uid: int) -> String:
 		return ""
 	var d: Dictionary = D.HEROES[recv["id"]]
 	if int(Rules.fed_of(recv).get("n", 0)) >= D.FEED_MAX:
-		return "%s сыт: уже съел %d карты" % [d["n"], D.FEED_MAX]
+		return L.f("%s сыт: уже съел %d карты", [d["n"], D.FEED_MAX])
 	if Rules.feed_targets(p, recv).is_empty():
-		return "Нечем накормить «%s»: нужна другая карта ★★ или ★★★ стихии %s" % [d["n"], D.SUITS[d["s"]]["name"]]
+		return L.f("Нечем накормить «%s»: нужна другая карта ★★ или ★★★ стихии %s", [d["n"], D.SUITS[d["s"]]["name"]])
 	return ""
 
 func feed(recv_uid: int, food_uid: int) -> Dictionary:
@@ -384,10 +384,10 @@ func can_allin() -> bool:
 
 func allin_reason() -> String:
 	if is_monster_round():
-		return "Против Стража арены ва-банк не играют."
+		return L.t("Против Стража арены ва-банк не играют.")
 	if int(p["allin_cd"]) > round_n:
-		return "Ва-банк снова будет доступен с раунда %d." % int(p["allin_cd"])
-	return "Ва-банк доступен, только когда у вас меньше ОЗ, чем у лидера."
+		return L.f("Ва-банк снова будет доступен с раунда %d.", int(p["allin_cd"]))
+	return L.t("Ва-банк доступен, только когда у вас меньше ОЗ, чем у лидера.")
 
 func toggle_allin() -> Dictionary:
 	if phase != "shop":
@@ -403,9 +403,9 @@ func toggle_allin() -> Dictionary:
 ## Награда за голову: строка для HUD или "".
 func bounty_text() -> String:
 	if int(ai["streak"]) >= 3:
-		return "Награда за голову соперника: %d золота" % int(ai["streak"])
+		return L.f("Награда за голову соперника: %d золота", int(ai["streak"]))
 	if int(p["streak"]) >= 3:
-		return "За вашу голову награда: %d" % int(p["streak"])
+		return L.f("За вашу голову награда: %d", int(p["streak"]))
 	return ""
 
 # ---------- бой ----------
@@ -446,11 +446,11 @@ func play_spell(hand_i: int, target_uid: int = -1) -> Dictionary:
 		return _fail("")
 	var k: String = hand[hand_i]
 	if D.MAGIC[k]["k"] != "spell":
-		return _fail("Усиления выдаются героям между боями")
+		return _fail(L.t("Усиления выдаются героям между боями"))
 	if battle.spells_left("home") <= 0:
-		return _fail("За один бой можно разыграть 2 заклинания")
+		return _fail(L.t("За один бой можно разыграть 2 заклинания"))
 	if D.MAGIC[k]["t"] != null and target_uid < 0:
-		return _fail("Выберите цель")
+		return _fail(L.t("Выберите цель"))
 	if not battle.queue_spell("home", k, target_uid):
 		return _fail("")
 	hand.remove_at(hand_i)
@@ -504,9 +504,9 @@ func finish_battle(result: Dictionary = {}) -> Dictionary:
 			dmg_p = Rules.round_damage(base, 0)
 			dmg_e = dmg_p
 	if my_allin:
-		notes.append("Ва-банк сыграл: соперник теряет вдвое больше." if outcome == "win" else ("Ва-банк не сыграл: вы теряете в 1,5 раза больше." if outcome == "lose" else "Ва-банк: ничья, без последствий."))
+		notes.append(L.t("Ва-банк сыграл: соперник теряет вдвое больше.") if outcome == "win" else (L.t("Ва-банк не сыграл: вы теряете в 1,5 раза больше.") if outcome == "lose" else L.t("Ва-банк: ничья, без последствий.")))
 	if opp_allin:
-		notes.append("Соперник шёл ва-банк: %s." % ("он теряет в 1,5 раза больше" if outcome == "win" else ("вы теряете вдвое больше" if outcome == "lose" else "ничья")))
+		notes.append(L.f("Соперник шёл ва-банк: %s.", (L.t("он теряет в 1,5 раза больше") if outcome == "win" else (L.t("вы теряете вдвое больше") if outcome == "lose" else L.t("ничья")))))
 	if my_allin:
 		p["allin_cd"] = round_n + 3
 	var card: String = ""
@@ -515,7 +515,7 @@ func finish_battle(result: Dictionary = {}) -> Dictionary:
 		if (p["hand"] as Array).size() < D.HAND_MAX:
 			card = Rules.roll_magic(rng)
 			(p["hand"] as Array).append(card)
-		notes.append("Награда за голову: +%d золота%s." % [opp_streak, (" и карту «%s»" % D.MAGIC[card]["n"]) if card != "" else ""])
+		notes.append(L.f("Награда за голову: +%d золота%s.", [opp_streak, (L.f(" и карту «%s»", D.MAGIC[card]["n"])) if card != "" else ""]))
 	if outcome == "lose" and my_streak >= 3:
 		ai["gold"] = int(ai["gold"]) + my_streak
 	p["hp"] = maxi(0, int(p["hp"]) - dmg_p)
@@ -541,7 +541,7 @@ func finish_battle(result: Dictionary = {}) -> Dictionary:
 		last_result["ai_reward"] = {}
 		if over == "":
 			if outcome == "win" and (int(p["streak"]) == 3 or int(p["streak"]) == 5):
-				notes.append("Серия из %d побед: выберите награду." % int(p["streak"]))
+				notes.append(L.f("Серия из %d побед: выберите награду.", int(p["streak"])))
 				_offer_player(_gen_offers(p, false, int(p["streak"])), "streak")
 			elif outcome == "lose" and (int(ai["streak"]) == 3 or int(ai["streak"]) == 5):
 				last_result["ai_reward"] = _ai_take_reward(_gen_offers(ai, false, int(ai["streak"])), "streak")
@@ -579,7 +579,7 @@ static func monster_info(r: int) -> Dictionary:
 		board[lanes[i]] = {"uid": 90001 + int(lanes[i]), "id": id, "star": star, "items": [], "fed": fed}
 		if i == 0:
 			board[lanes[i]]["boss"] = true
-	return {"name": th["name"], "title": "Страж арены: %s" % th["name"], "theme": th["key"], "tier": tier, "board": board}
+	return {"name": th["name"], "title": L.f("Страж арены: %s", th["name"]), "theme": th["key"], "tier": tier, "board": board}
 
 ## Множитель статов монстров по тиру (Data.MONSTER_MULT, дальше +MONSTER_MULT_STEP за тир).
 static func monster_mult(tier: int) -> float:
@@ -641,15 +641,15 @@ func _finish_monster_battle(result: Dictionary) -> Dictionary:
 	ai["hp"] = maxi(0, int(ai["hp"]) - dmg_e)
 	var awakened: Array = []
 	if outcome == "win":
-		notes.append("%s повержен! Выберите награду." % monster["name"])
+		notes.append(L.f("%s повержен! Выберите награду.", monster["name"]))
 		awakened = awaken_legends(p)
 		for a: Dictionary in awakened:
-			notes.append("Легенда пробудилась: %s %s" % [a["name"], "★".repeat(int(a["star"]))])
+			notes.append(L.f("Легенда пробудилась: %s %s", [a["name"], "★".repeat(int(a["star"]))]))
 	else:
-		notes.append("%s устоял: вы теряете %d ОЗ (половину урона раунда)." % [monster["name"], dmg_p])
+		notes.append(L.f("%s устоял: вы теряете %d ОЗ (половину урона раунда).", [monster["name"], dmg_p]))
 	if ai_out == "win":
 		awaken_legends(ai)
-	notes.append("Соперник тоже одолел своего Стража." if ai_out == "win" else ("Соперник не справился со Стражем: −%d ОЗ." % dmg_e))
+	notes.append(L.t("Соперник тоже одолел своего Стража.") if ai_out == "win" else (L.f("Соперник не справился со Стражем: −%d ОЗ.", dmg_e)))
 	var over: String = ""
 	if int(p["hp"]) <= 0 or int(ai["hp"]) <= 0:
 		over = "win" if int(p["hp"]) > int(ai["hp"]) else ("lose" if int(p["hp"]) < int(ai["hp"]) else "draw")
@@ -706,15 +706,15 @@ func _gen_offers(side: Dictionary, from_monster: bool, streak: int = 3) -> Array
 			"magic":
 				if small and not big:
 					var k1: String = Rules.roll_magic(rng)
-					out.append({"type": "magic", "keys": [k1], "title": "Карта магии",
-						"desc": "«%s» в руку (если рука полна — продаётся за свою цену)." % D.MAGIC[k1]["n"]})
+					out.append({"type": "magic", "keys": [k1], "title": L.t("Карта магии"),
+						"desc": L.f("«%s» в руку (если рука полна — продаётся за свою цену).", D.MAGIC[k1]["n"])})
 					continue
 				var keys: Array = [Rules.roll_magic(rng), Rules.roll_magic(rng)]
-				out.append({"type": "magic", "keys": keys, "title": "Две карты магии",
-					"desc": "«%s» и «%s» в руку (если рука полна — продаются за свою цену)." % [D.MAGIC[keys[0]]["n"], D.MAGIC[keys[1]]["n"]]})
+				out.append({"type": "magic", "keys": keys, "title": L.t("Две карты магии"),
+					"desc": L.f("«%s» и «%s» в руку (если рука полна — продаются за свою цену).", [D.MAGIC[keys[0]]["n"], D.MAGIC[keys[1]]["n"]])})
 			"gold":
 				var amt: int = D.REWARD_GOLD if not small else (5 if big else 3)
-				out.append({"type": "gold", "amount": amt, "title": "Кошель золота", "desc": "+%d золота сразу." % amt})
+				out.append({"type": "gold", "amount": amt, "title": L.t("Кошель золота"), "desc": L.f("+%d золота сразу.", amt)})
 			"hero":
 				# за серию — одна копия ★ (помогает собрать ★★, но не даёт готовую сильную карту)
 				var lo: int = 3
@@ -731,15 +731,15 @@ func _gen_offers(side: Dictionary, from_monster: bool, streak: int = 3) -> Array
 						pool.append(id)
 				var hid: String = pool[rng.next_int(pool.size())]
 				var hd: Dictionary = D.HEROES[hid]
-				out.append({"type": "hero", "id": hid, "star": hstar, "title": "%s %s" % [hd["n"], "★".repeat(hstar)],
-					"desc": "%s%s, %s. %s: %s%s" % [Rules.rank_label(int(hd["r"])), D.SUITS[hd["s"]]["sym"], D.SUITS[hd["s"]]["name"], hd["ab"]["n"], D.ab_desc(hid, hstar), _space_note(side, hid, hstar)]})
+				out.append({"type": "hero", "id": hid, "star": hstar, "title": L.f("%s %s", [hd["n"], "★".repeat(hstar)]),
+					"desc": L.f("%s%s, %s. %s: %s%s", [Rules.rank_label(int(hd["r"])), D.SUITS[hd["s"]]["sym"], D.SUITS[hd["s"]]["name"], hd["ab"]["n"], D.ab_desc(hid, hstar), _space_note(side, hid, hstar)])})
 	return out
 
 func _offer_legend(id: String, side: Dictionary) -> Dictionary:
 	var d: Dictionary = D.HEROES[id]
-	var rank: String = "Джокер в покерной руке" if d.has("wild") else "%s%s" % [Rules.rank_label(int(d["r"])), D.SUITS[d["s"]]["sym"]]
-	return {"type": "legend", "id": id, "star": 1, "title": "Легенда: %s" % d["n"],
-		"desc": "%s, %s. %s: %s На поле — только одна легенда.%s" % [rank, D.SUITS[d["s"]]["name"], d["ab"]["n"], D.ab_desc(id, 1), _space_note(side, id)]}
+	var rank: String = L.t("Джокер в покерной руке") if d.has("wild") else L.f("%s%s", [Rules.rank_label(int(d["r"])), D.SUITS[d["s"]]["sym"]])
+	return {"type": "legend", "id": id, "star": 1, "title": L.f("Легенда: %s", d["n"]),
+		"desc": L.f("%s, %s. %s: %s На поле — только одна легенда.%s", [rank, D.SUITS[d["s"]]["name"], d["ab"]["n"], D.ab_desc(id, 1), _space_note(side, id)])}
 
 func _space_note(side: Dictionary, id: String, star: int = 2) -> String:
 	if (side["bench"] as Array).has(null):
@@ -748,7 +748,7 @@ func _space_note(side: Dictionary, id: String, star: int = 2) -> String:
 	for u: Dictionary in Rules.all_units(side):
 		if u["id"] == id and int(u["star"]) == star:
 			same += 1
-	return "" if same >= 2 else " Скамья полна — карта будет продана."
+	return "" if same >= 2 else L.t(" Скамья полна — карта будет продана.")
 
 func _offer_player(offers: Array, source: String) -> void:
 	pending_reward = offers

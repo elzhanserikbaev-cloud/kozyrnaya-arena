@@ -542,16 +542,16 @@ static func do_feed(side: Dictionary, recv_uid: int, food_uid: int) -> Dictionar
 	var recv: Variant = unit_by_uid(side, recv_uid)
 	var loc: Dictionary = loc_of_uid(side, food_uid)
 	if recv == null or loc.is_empty():
-		return {"ok": false, "reason": "нет карты"}
+		return {"ok": false, "reason": L.t("нет карты")}
 	var food: Dictionary = side[loc["zone"]][loc["i"]]
 	if int(fed_of(recv).get("n", 0)) >= D.FEED_MAX:
-		return {"ok": false, "reason": "сыт"}
+		return {"ok": false, "reason": L.t("сыт")}
 	var ok: bool = false
 	for u: Dictionary in feed_targets(side, recv):
 		if int(u["uid"]) == food_uid:
 			ok = true
 	if not ok:
-		return {"ok": false, "reason": "нельзя скормить"}
+		return {"ok": false, "reason": L.t("нельзя скормить")}
 	var b: Dictionary = stats({"id": food["id"], "star": food["star"]})
 	var add_atk: int = r(float(b["atk"]) * D.FEED_PCT)
 	var add_hp: int = r(float(b["hp"]) * D.FEED_PCT)

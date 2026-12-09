@@ -74,6 +74,7 @@ func load_fonts() -> void:
 	f_body = _vfont(s.body)
 	f_bold = _vfont(s.bold)
 	f_medium = _vfont(s.medium)
+	apply_lang()
 
 func _ready() -> void:
 	load_fonts()
@@ -308,10 +309,53 @@ func _build_magic(root: Control, k: String, power_round: int, named := true) -> 
 	if named:
 		_ribbon_name(root, String(m.n))
 	var t := TEXT_RECT
-	_label(root, "Усиление" if item else "Заклинание", Rect2(t.position - Vector2(0, 4), Vector2(t.size.x, 36)), f_title, 30, Color("2f5a66") if item else Color("6a2a8a"), HORIZONTAL_ALIGNMENT_CENTER, 0)
+	_label(root, L.t("Усиление") if item else L.t("Заклинание"), Rect2(t.position - Vector2(0, 4), Vector2(t.size.x, 36)), f_title, 30, Color("2f5a66") if item else Color("6a2a8a"), HORIZONTAL_ALIGNMENT_CENTER, 0)
 	var dtext: String = Data.magic_desc(k, power_round)
 	var drect := Rect2(t.position + Vector2(0, 34), t.size - Vector2(0, 34))
 	var desc := _label(root, dtext, drect, f_body, _fit_size(dtext, f_body, drect.size.x, drect.size.y, 34, 22),
 		Color("24160a"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color(0, 0, 0, 0), false, 5)
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	desc.remove_theme_color_override("font_shadow_color")
+
+## 2.9.0: иероглифы. Основные шрифты — только латиница и кириллица; китайский, японский и корейский
+## берутся из подмножеств Noto Sans (лишь символы переводов) и, на всякий случай, из системных шрифтов.
+## Порядок важен: у одного иероглифа разное начертание в Китае и Японии — первым идёт шрифт текущего языка.
+const CJK := {"zh": ["NotoSansSC-subset1.woff2", "NotoSansSC-subset2.woff2"], "ja": ["NotoSansJP-subset.woff2"], "ko": ["NotoSansKR-subset.woff2"]}
+const CJK_SYSTEM := {"zh": ["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC"],
+	"ja": ["Yu Gothic", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP"],
+	"ko": ["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"]}
+var _cjk_cache := {}
+
+func _cjk_fallbacks(weight: int) -> Array[Font]:
+	var order: Array = [L.lang] if CJK.has(L.lang) else []
+	for k in ["zh", "ja", "ko"]:
+		if not k in order:
+			order.append(k)
+	var out: Array[Font] = []
+	var wtag := TextServerManager.get_primary_interface().name_to_tag("wght")
+	for k in order:
+		for fn: String in CJK[k]:
+			var key := "%s@%d" % [fn, weight]
+			if not _cjk_cache.has(key):
+				var p := "res://assets/fonts/" + fn
+				if not ResourceLoader.exists(p):
+					continue
+				var fv := FontVariation.new()
+				fv.base_font = load(p)
+				fv.variation_opentype = {wtag: clampi(weight, 500, 800)}
+				_cjk_cache[key] = fv
+			out.append(_cjk_cache[key])
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(CJK_SYSTEM[k])
+		sf.font_weight = clampi(weight, 400, 800)
+		out.append(sf)
+	return out
+
+## Запасные шрифты под текущий язык + сброс готовых лиц карт (на них текст уже нарисован).
+func apply_lang() -> void:
+	for pair in [[f_title, 800], [f_body, 500], [f_bold, 800], [f_medium, 600]]:
+		var fnt: Font = pair[0]
+		if fnt:
+			fnt.fallbacks = _cjk_fallbacks(int(pair[1]))
+	_cache.clear()
+	_order.clear()

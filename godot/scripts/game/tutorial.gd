@@ -44,7 +44,7 @@ func setup(g: Node) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	var title := Label.new()
-	title.text = "ОБУЧЕНИЕ"
+	title.text = L.t("ОБУЧЕНИЕ")
 	title.theme_type_variation = "HeaderLabel"
 	coach_text = Label.new()
 	coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -54,12 +54,12 @@ func setup(g: Node) -> void:
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.add_theme_constant_override("separation", 8)
 	var skip := Button.new()
-	skip.text = "Пропустить обучение"
+	skip.text = L.t("Пропустить обучение")
 	skip.theme_type_variation = "GhostButton"
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.pressed.connect(func(): Sfx.play("stone_soft"); finish())
 	btn_next = Button.new()
-	btn_next.text = "Дальше"
+	btn_next.text = L.t("Дальше")
 	btn_next.theme_type_variation = "GoldButton"
 	btn_next.custom_minimum_size = Vector2(140, 40)
 	btn_next.focus_mode = Control.FOCUS_NONE
@@ -79,7 +79,7 @@ func advance() -> void:
 	var s: Dictionary = STEPS[step]
 	coach_text.text = s.text
 	btn_next.visible = s.get("next", false)
-	btn_next.text = "Готово" if s.get("last", false) else "Дальше"
+	btn_next.text = L.t("Готово") if s.get("last", false) else L.t("Дальше")
 	game.hud.set_hint("")
 	coach.modulate.a = 0
 	coach.create_tween().tween_property(coach, "modulate:a", 1.0, 0.25)

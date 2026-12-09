@@ -66,8 +66,8 @@ static func enemy_board(p: Dictionary) -> Array:
 
 ## Бой по расстановке: board — 5 линий из юнитов игрока. true — победа.
 static func run(p: Dictionary, board: Array) -> String:
-	var b := Battle.new(board, enemy_board(p), {"name": "Вы", "augs": p.get("augs", [])},
-		{"name": "Враг", "ai": false, "monster": p.has("monster")}, int(p.seed), int(p.round))
+	var b := Battle.new(board, enemy_board(p), {"name": L.t("Вы"), "augs": p.get("augs", [])},
+		{"name": L.t("Враг"), "ai": false, "monster": p.has("monster")}, int(p.seed), int(p.round))
 	b.run_to_end()
 	return b.outcome()
 

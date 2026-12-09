@@ -22,3 +22,4 @@ Fonts downloaded from https://github.com/google/fonts.
 ## Код
 - Phantom Camera v0.12.1.1 — Marcus Skov (ramokz), MIT. github.com/ramokz/phantom-camera. Папка godot/addons/phantom_camera (без примеров и C#).
 - Шрифты Yeseva One (Jovanny Lemonad) и Nunito (Vernon Adams и др.), SIL OFL 1.1 — заголовки, названия карт и текст с 2.9.0. Лицензии: assets/fonts/OFL-YesevaOne.txt, OFL-Nunito.txt.
+- Noto Sans SC / JP / KR (Google, Adobe), SIL OFL 1.1 — китайский, японский и корейский текст с 2.9.0; в игре только подмножества символов переводов. Лицензия: assets/fonts/OFL-NotoSansCJK.txt.

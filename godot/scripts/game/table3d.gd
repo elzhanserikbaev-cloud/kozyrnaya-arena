@@ -469,7 +469,7 @@ func _process(delta: float) -> void:
 
 ## Подписи рук на табличках: who — чья рука, hand — название, bonus — бонус.
 func set_hands(enemy_who: String, enemy_hand: String, enemy_bonus: String, my_hand: String, my_bonus: String) -> void:
-	for pr in [[plaque_enemy, enemy_who, enemy_hand, enemy_bonus], [plaque_me, "ВЫ", my_hand, my_bonus]]:
+	for pr in [[plaque_enemy, enemy_who, enemy_hand, enemy_bonus], [plaque_me, L.t("ВЫ"), my_hand, my_bonus]]:
 		var p: Node3D = pr[0]
 		(p.get_node("who") as Label3D).text = String(pr[1]).to_upper()
 		var hl: Label3D = p.get_node("hand")

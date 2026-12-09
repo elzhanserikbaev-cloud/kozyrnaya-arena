@@ -161,7 +161,7 @@ func _poll_listen() -> void:
 			"id": hid,
 			"ip": ip,
 			"port": int(m.get("port", 8777)),
-			"name": str(m.get("name", "Игра")).left(40),
+			"name": str(m.get("name", L.t("Игра"))).left(40),
 			"players": int(m.get("players", 1)),
 			"max": int(m.get("max", 8)),
 			"version": str(m.get("version", "")),

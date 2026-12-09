@@ -562,9 +562,9 @@ func _cast(c: Dictionary, t: Dictionary, allies: Array, foes: Array) -> void:
 ##   Владыка бездны — «Пламя ярости»: +40% АТК себе и полная мана (способность — следующим ходом).
 func _enrage(c: Dictionary) -> void:
 	var allies: Array = teams[c["side"]]
-	var names: Dictionary = {"m_golem": "Каменная кожа", "m_bonedragon": "Восставшие кости", "m_abyss": "Пламя ярости"}
+	var names: Dictionary = {"m_golem": L.t("Каменная кожа"), "m_bonedragon": L.t("Восставшие кости"), "m_abyss": L.t("Пламя ярости")}
 	var key: String = str(c["id"])
-	_emit({"t": "enrage", "u": c["slot"], "name": str(names.get(key, "Ярость Стража"))})
+	_emit({"t": "enrage", "u": c["slot"], "name": str(names.get(key, L.t("Ярость Стража")))})
 	match key:
 		"m_golem":
 			for x: Dictionary in _live(allies):

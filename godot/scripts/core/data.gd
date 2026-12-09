@@ -8,6 +8,7 @@ extends Node
 func _ready() -> void:
 	# Внешние сервисы (отчёты об ошибках и т.п.). По умолчанию всё выключено — см. docs/SERVICES.md.
 	preload("res://scripts/core/services.gd").boot(self)
+	L.boot()   # 2.9.0: язык интерфейса — до создания любого текста
 
 
 const SUIT_KEYS: Array = ["S", "H", "D", "C"]
@@ -227,7 +228,7 @@ static func class_of(id: String) -> String:
 static func class_text(c: String, lv: int) -> String:
 	if lv <= 0 or not CLASSES.has(c):
 		return ""
-	return CLASSES[c]["desc2"] if lv >= 2 else CLASSES[c]["desc1"]
+	return L.t(CLASSES[c]["desc2"] if lv >= 2 else CLASSES[c]["desc1"])
 
 ## ---------------- 2.8.0: аугменты (выбор пассивки на всю партию) ----------------
 ## Раунды 2, 7, 12 (только дополнения, не классика). kind: "battle" — действует в бою (Battle читает info.augs),
@@ -284,7 +285,7 @@ static func spell_pow(base: float, round_n: int) -> int:
 
 static func magic_desc(k: String, round_n: int = 1) -> String:
 	var m: Dictionary = MAGIC[k]
-	var d: String = m["d"]
+	var d: String = L.t(m["d"])
 	if m.has("pb"):
 		d = d.replace("{p}", str(spell_pow(float(m["pb"]), round_n)))
 	return d
@@ -293,29 +294,29 @@ static func magic_desc(k: String, round_n: int = 1) -> String:
 static func ab_text(t: String, v: float, a: int) -> String:
 	var p: int = r(v * a)
 	match t:
-		"strike": return "Бьёт цель на %d." % p
-		"stun": return "Бьёт цель на %d и оглушает на 1 ход." % p
-		"cleave": return "Бьёт цель и соседние линии на %d." % p
-		"volley": return "Бьёт всех врагов на %d." % p
-		"heal": return "Лечит самого раненого союзника на %d." % p
-		"healall": return "Лечит всех союзников на %d." % p
-		"shield": return "Даёт себе и соседям щит %d." % p
-		"shieldall": return "Даёт всем союзникам щит %d." % p
-		"rally": return "Все союзники получают +%d%% АТК до конца боя." % r(v * 100.0)
-		"drain": return "Бьёт цель на %d и лечится на столько же." % p
-		"execute": return "Бьёт цель на %d, вдвое сильнее по цели ниже 40%% ОЗ." % p
-		"poison": return "Травит цель и соседей: %d урона за ход, 3 хода." % p
-		"stunall": return "Бьёт всех врагов на %d и оглушает их." % p
-		"reap": return "Бьёт всех врагов на %d, вдвое по целям ниже 40%% ОЗ." % p
-		"sunburst": return "Бьёт всех врагов на %d и лечит союзников на %d." % [p, a]
-		"plague": return "Травит всех врагов: %d урона за ход, 3 хода." % p
-		"raise": return "Поднимает первого павшего союзника с 40%% ОЗ. Если павших нет, лечится на %d." % p
+		"strike": return L.f("Бьёт цель на %d.", p)
+		"stun": return L.f("Бьёт цель на %d и оглушает на 1 ход.", p)
+		"cleave": return L.f("Бьёт цель и соседние линии на %d.", p)
+		"volley": return L.f("Бьёт всех врагов на %d.", p)
+		"heal": return L.f("Лечит самого раненого союзника на %d.", p)
+		"healall": return L.f("Лечит всех союзников на %d.", p)
+		"shield": return L.f("Даёт себе и соседям щит %d.", p)
+		"shieldall": return L.f("Даёт всем союзникам щит %d.", p)
+		"rally": return L.f("Все союзники получают +%d%% АТК до конца боя.", r(v * 100.0))
+		"drain": return L.f("Бьёт цель на %d и лечится на столько же.", p)
+		"execute": return L.f("Бьёт цель на %d, вдвое сильнее по цели ниже 40%% ОЗ.", p)
+		"poison": return L.f("Травит цель и соседей: %d урона за ход, 3 хода.", p)
+		"stunall": return L.f("Бьёт всех врагов на %d и оглушает их.", p)
+		"reap": return L.f("Бьёт всех врагов на %d, вдвое по целям ниже 40%% ОЗ.", p)
+		"sunburst": return L.f("Бьёт всех врагов на %d и лечит союзников на %d.", [p, a])
+		"plague": return L.f("Травит всех врагов: %d урона за ход, 3 хода.", p)
+		"raise": return L.f("Поднимает первого павшего союзника с 40%% ОЗ. Если павших нет, лечится на %d.", p)
 		# --- легенды (дополнения) ---
-		"frostbreath": return "Бьёт всех врагов на %d, замораживает их на ход и сжигает половину их маны." % p
-		"phoenix": return "Бьёт цель и соседей на %d и поджигает. Раз за бой восстаёт из пепла с 50%% ОЗ." % p
-		"aegis": return "Всем союзникам щит %d и лечение %d, снимает с них яд и оглушение." % [p, r(v * a * 0.5)]
-		"grove": return "Сажает Росток в пустую линию. Если места нет, все союзники получают +%d ОЗ." % p
-		"jest": return "Трижды бьёт случайного врага на %d, может оглушить. В покерной руке — Джокер." % p
+		"frostbreath": return L.f("Бьёт всех врагов на %d, замораживает их на ход и сжигает половину их маны.", p)
+		"phoenix": return L.f("Бьёт цель и соседей на %d и поджигает. Раз за бой восстаёт из пепла с 50%% ОЗ.", p)
+		"aegis": return L.f("Всем союзникам щит %d и лечение %d, снимает с них яд и оглушение.", [p, r(v * a * 0.5)])
+		"grove": return L.f("Сажает Росток в пустую линию. Если места нет, все союзники получают +%d ОЗ.", p)
+		"jest": return L.f("Трижды бьёт случайного врага на %d, может оглушить. В покерной руке — Джокер.", p)
 	return ""
 
 ## Описание способности героя с числами для указанной звезды (и съеденных карт, если переданы).
@@ -331,15 +332,15 @@ static func hand_text(k: String) -> String:
 	var h: Dictionary = HANDS[k]
 	var p: Array = []
 	if float(h["atk"]) > 0.0:
-		p.append("+%d%% АТК" % r(float(h["atk"]) * 100.0))
+		p.append(L.f("+%d%% АТК", r(float(h["atk"]) * 100.0)))
 	if float(h["hp"]) > 0.0:
-		p.append("+%d%% ОЗ" % r(float(h["hp"]) * 100.0))
+		p.append(L.f("+%d%% ОЗ", r(float(h["hp"]) * 100.0)))
 	if float(h["mana"]) > 0.0:
-		p.append("полная мана на старте" if float(h["mana"]) >= 1.0 else "старт с %d%% маны" % r(float(h["mana"]) * 100.0))
-	return ", ".join(p) if p.size() > 0 else "без бонуса"
+		p.append(L.t("полная мана на старте") if float(h["mana"]) >= 1.0 else L.f("старт с %d%% маны", r(float(h["mana"]) * 100.0)))
+	return ", ".join(p) if p.size() > 0 else L.t("без бонуса")
 
 ## Текст союза стихии для уровня 1/2.
 static func trait_text(s: String, lv: int) -> String:
 	if lv <= 0:
 		return ""
-	return SUITS[s]["desc2"] if lv >= 2 else SUITS[s]["desc1"]
+	return L.t(SUITS[s]["desc2"] if lv >= 2 else SUITS[s]["desc1"])
