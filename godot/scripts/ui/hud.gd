@@ -30,6 +30,9 @@ var hand_name: Label
 var hand_bonus: Label
 var hand_cards: HFlowContainer
 var traits_grid: GridContainer
+var classes_grid: GridContainer
+var augs_section: VBoxContainer
+var augs_label: Label
 var info_box: VBoxContainer
 var info_tex: TextureRect
 var info_title: Label
@@ -233,6 +236,22 @@ func _build_side() -> void:
 	traits_grid.add_theme_constant_override("v_separation", 6)
 	ts.add_child(traits_grid)
 	v.add_child(ts)
+	v.add_child(HSeparator.new())
+	# 2.8.0: союзы классов и аугменты
+	var cs2 := _section("Союзы классов")
+	classes_grid = GridContainer.new()
+	classes_grid.columns = 2
+	classes_grid.add_theme_constant_override("h_separation", 6)
+	classes_grid.add_theme_constant_override("v_separation", 6)
+	cs2.add_child(classes_grid)
+	v.add_child(cs2)
+	v.add_child(HSeparator.new())
+	augs_section = _section("Аугменты")
+	augs_label = _label("", "", 14)
+	augs_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	augs_label.custom_minimum_size.x = SIDE_W - 50
+	augs_section.add_child(augs_label)
+	v.add_child(augs_section)
 	v.add_child(HSeparator.new())
 	# карта
 	var cs := _section("Карта")
@@ -688,6 +707,37 @@ func set_chips(items: Array) -> void:
 		p.add_child(l)
 		chips_box.add_child(p)
 
+## 2.8.0: союзы классов (Rules.class_levels) и аугменты игрока в «Сведениях».
+func set_class_info(classes: Dictionary, augs: Array) -> void:
+	for c in classes_grid.get_children():
+		c.queue_free()
+	for k in Data.CLASS_KEYS:
+		var ci: Dictionary = Data.CLASSES[k]
+		var n: int = int(classes.get("n", {}).get(k, 0))
+		var lv: int = int(classes.get("lv", {}).get(k, 0))
+		var need2: int = 3 if augs.has("mentor") else 4
+		var cell := PanelContainer.new()
+		cell.theme_type_variation = "ChipPanel"
+		cell.custom_minimum_size = Vector2(126, 58)
+		cell.modulate = Color.WHITE if lv > 0 else Color(1, 1, 1, 0.6)
+		cell.tooltip_text = "%s — %s.\n2 разных героя: %s\n%d: %s\nБонус получают только герои этого класса." % [ci.n, ci.about, ci.desc1, need2, ci.desc2]
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 0)
+		var t := _label("%s %d/%d" % [ci.n, n, 2 if n < 2 else need2], "TitleLabel", 15)
+		t.add_theme_color_override("font_color", (ci.color as Color).lightened(0.3))
+		var dsc := _label(Data.class_text(k, max(lv, 1)), "MutedLabel", 13)
+		dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dsc.custom_minimum_size.x = 110
+		vb.add_child(t); vb.add_child(dsc)
+		cell.add_child(vb)
+		classes_grid.add_child(cell)
+	augs_section.visible = not augs.is_empty()
+	var lines: Array = []
+	for a in augs:
+		if Data.AUGS.has(a):
+			lines.append("• %s — %s" % [Data.AUGS[a].n, Data.AUGS[a].d])
+	augs_label.text = "\n".join(lines)
+
 func set_hand_info(hand_key: String, cards: Array, traits: Dictionary) -> void:
 	var bonus: String = Data.hand_text(hand_key)
 	hand_chip.text = Data.HANDS[hand_key].n + ("" if bonus == "без бонуса" else " · " + bonus)
@@ -862,6 +912,7 @@ func _corner(tb: TextureButton, tl: String, tr: String, bl: String, br: String, 
 
 var zoom: TextureButton
 var zoom_box: Control
+var zoom_class: Label
 
 func _build_zoom() -> void:
 	zoom_box = Control.new()
@@ -877,6 +928,14 @@ func _build_zoom() -> void:
 		(l as Label).add_theme_constant_override("outline_size", 10)
 		(l as Label).offset_top *= 1.4; (l as Label).offset_bottom *= 1.4
 	zoom_box.add_child(zoom)
+	# 2.8.0: плашка класса под картой
+	zoom_class = _label("", "TitleLabel", 18)
+	zoom_class.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zoom_class.add_theme_constant_override("outline_size", 8)
+	zoom_class.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	zoom_class.position = Vector2(0, zoom.custom_minimum_size.y + 4)
+	zoom_class.size = Vector2(zoom.custom_minimum_size.x, 26)
+	zoom_box.add_child(zoom_class)
 
 ## Увеличенная карта героя рядом с курсором/картой (всё читается).
 func show_zoom_hero(u: Dictionary, near: Vector2) -> void:
@@ -892,6 +951,10 @@ func show_zoom_hero(u: Dictionary, near: Vector2) -> void:
 	var sl: Label = zoom.get_node("st")
 	sl.text = "★".repeat(int(u.star)) if int(u.star) > 1 else ""
 	sl.add_theme_color_override("font_color", Color("ffd45a") if int(u.star) >= 3 else Color("eef3ff"))
+	var cls: String = Data.class_of(String(u.id))
+	zoom_class.text = ("Класс: " + String(Data.CLASSES[cls].one)) if cls != "" else ""
+	if cls != "":
+		zoom_class.add_theme_color_override("font_color", (Data.CLASSES[cls].color as Color).lightened(0.3))
 	var vs := root.get_viewport_rect().size
 	var sz := zoom.custom_minimum_size
 	var pos := near + Vector2(110, -sz.y * 0.6)

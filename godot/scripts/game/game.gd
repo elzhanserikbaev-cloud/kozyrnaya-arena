@@ -509,8 +509,13 @@ func _v26test(args: PackedStringArray) -> void:
 	var hp_after: int = int(m.p.hp)
 	chk.call(int(hud._hp_prev.me) == hp_after, "ОЗ в верхней полосе обновлены")
 	await get_tree().create_timer(float(AUTO_NEXT) + 1.0).timeout
-	chk.call(m.round_n == 2 and m.phase == "shop" and not hud.overlay.visible, "итоги закрылись сами, раунд 2")
-	# раунд 2 — быстро; на 3-м — Перекрёсток
+	chk.call(m.round_n == 2 and m.phase == "shop" and (not hud.overlay.visible or m.reward_source == "augment"), "итоги закрылись сами, раунд 2")
+	# раунд 2 — выбор аугмента (2.8.0), быстрый бой; на 3-м — Перекрёсток
+	chk.call(m.reward_source == "augment" and hud.overlay.visible, "раунд 2: открыт выбор аугмента")
+	shot.call("4b_augment")
+	if m.reward_source == "augment":
+		m.choose_reward(0); hud.show_overlay(null); _sync_all(false)
+	chk.call(not Rules.augs_of(m.p).is_empty(), "аугмент взят: %s" % str(Rules.augs_of(m.p)))
 	skip_battle = true
 	_fight()
 	await get_tree().process_frame
@@ -869,8 +874,9 @@ func _refresh_hud() -> void:
 				hud.lbl_round.text += " · Страж через %d" % left
 			hud.lbl_round.get_parent().tooltip_text = "Следующий Страж арены — раунд %d: %s." % [m.round_n + left, Match.monster_info(m.round_n + left).name]
 	var board := Rules.board_units(p)
-	var info := Rules.team_info(board)
+	var info := Rules.team_info(board, Rules.augs_of(p))
 	hud.set_hand_info(info.hand, Rules.unique_units(board), info.tl)
+	hud.set_class_info(info.cl, Rules.augs_of(p))
 	table.set_elements(info.tl.lv)
 	var need: int = Data.XPNEED[p.level] if int(p.level) < 8 else 0
 	var inc_text := ""
@@ -1162,8 +1168,9 @@ func _hero_text(id: String, star: int, fed) -> String:
 	var d: Dictionary = Data.HEROES[id]
 	var su: Dictionary = Data.SUITS[d.s]
 	var st := Rules.stats({"id": id, "star": star, "fed": fed})
-	var t := "%s · стихия «%s» · стоимость %d\nАТК %d · ОЗ %d · мана %d\n%s: %s" % [
-		"★".repeat(star), su.name, d.c, st.atk, st.hp, d.mm, d.ab.n, Data.ab_desc(id, star, fed)]
+	var cls: String = Data.class_of(id)
+	var t := "%s · стихия «%s»%s · стоимость %d\nАТК %d · ОЗ %d · мана %d\n%s: %s" % [
+		"★".repeat(star), su.name, (" · класс «%s»" % Data.CLASSES[cls].one) if cls != "" else "", d.c, st.atk, st.hp, d.mm, d.ab.n, Data.ab_desc(id, star, fed)]
 	if fed != null and int(fed.get("n", 0)) > 0:
 		t += "\nСъедено карт: %d из %d (+%d АТК, +%d ОЗ)." % [fed.n, Data.FEED_MAX, fed.atk, fed.hp]
 	return t
@@ -1811,7 +1818,7 @@ func _next_round() -> void:
 		if int(inc.sb) > 0: parts.append("%d за серию" % inc.sb)
 		hud.toast("+%d золота: %s" % [inc.gold, ", ".join(parts)])
 	if m.free_roll > 0:
-		hud.toast("После поражения: первое обновление магазина бесплатно", "good")
+		hud.toast("Первое обновление магазина бесплатно" if Rules.augs_of(m.p).has("lucky") else "После поражения: первое обновление магазина бесплатно", "good")
 	if m.level_up:
 		hud.toast("Уровень %d: на поле до %d карт" % [m.p.level, Rules.cap_of(int(m.p.level))], "good")
 	_save()
@@ -2225,13 +2232,15 @@ func _pause_open() -> bool:
 	return false
 
 ## «Перекрёсток» (2.6.0): в начале раундов 3, 8, 13… — выбрать один из трёх бесплатных бонусов.
+## 2.8.0: то же окно — выбор аугмента в раундах 2, 7, 12.
 func _show_event() -> void:
-	if m.pending_reward.is_empty() or m.reward_source != "event" or m.phase != "shop":
+	if m.pending_reward.is_empty() or not (m.reward_source in ["event", "augment"]) or m.phase != "shop":
 		return
+	var aug: bool = m.reward_source == "augment"
 	var v := _vbox(10)
-	v.add_child(_ink("Перекрёсток", 40, "TitleLabel"))
+	v.add_child(_ink("Аугмент" if aug else "Перекрёсток", 40, "TitleLabel"))
 	var head := HBoxContainer.new()
-	var sub := _ink("Раунд %d. Выберите один подарок — бесплатно." % m.round_n, 19)
+	var sub := _ink(("Раунд %d. Выберите особое умение отряда — оно действует до конца партии." if aug else "Раунд %d. Выберите один подарок — бесплатно.") % m.round_n, 19)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sub)
 	head.add_child(_button("Меню", "pause"))
@@ -2242,6 +2251,17 @@ func _show_event() -> void:
 		row.add_child(_reward_card(i, m.pending_reward[i]))
 	v.add_child(row)
 	hud.show_overlay(v, true)
+
+## Картинка аугмента — портрет подходящей карты магии.
+const AUG_ICON := {"marked": "joker", "vanguard": "armor", "focus": "orb", "bloodpact": "fang", "glass": "sword", "warding": "bless",
+	"eagle": "feather", "elements": "chain", "mentor": "rage", "patron": "coin", "scholar": "xp", "lucky": "surge", "grimoire": "meteor", "second_wind": "heal"}
+
+static func aug_icon(k: String) -> Texture2D:
+	var ic: String = AUG_ICON.get(k, "orb")
+	if ic == "coin" or ic == "xp":
+		return UiTheme.icon(ic)
+	var p := "res://assets/portraits/magic_%s.png" % ic
+	return load(p) if ResourceLoader.exists(p) else null
 
 func _reward_card(i: int, o: Dictionary) -> Control:
 	var b := Button.new()
@@ -2258,6 +2278,7 @@ func _reward_card(i: int, o: Dictionary) -> Control:
 		"legend", "hero": tex = CardFaces.face(String(o.id), int(o.get("star", 1)))
 		"magic": tex = CardFaces.magic_face(String(o["keys"][0]), m.round_n)
 		"xp": tex = UiTheme.icon("xp")
+		"aug": tex = aug_icon(String(o.key))
 		_: tex = UiTheme.icon("coin")
 	var tr := TextureRect.new()
 	tr.texture = tex
@@ -2295,7 +2316,7 @@ func _reward_card(i: int, o: Dictionary) -> Control:
 				hud.toast("Уровень %d: на поле до %d карт" % [m.p.level, Rules.cap_of(int(m.p.level))], "good")
 			_sync_all(true)
 		hud.show_overlay(null)
-		if src == "event" and m.phase == "shop":
+		if (src == "event" or src == "augment") and m.phase == "shop":
 			_save()
 			return
 		_next_round())
