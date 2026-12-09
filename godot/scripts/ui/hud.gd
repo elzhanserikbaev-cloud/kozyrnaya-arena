@@ -600,7 +600,11 @@ func set_table(rows: Array, next_text: String) -> void:
 		var mark := _label("⚔" if r.next else "", "", 15)
 		mark.custom_minimum_size.x = 16
 		mark.add_theme_color_override("font_color", Color("e06a5a"))
-		var nm := _label(("Вы" if r.me else String(r.name)), "", 15)
+		var nm := _label(("Вы" if r.me else String(r.name)) + (" · нет связи" if r.get("off", false) else ""), "", 15)
+		if r.get("off", false):
+			nm.tooltip_text = "Нет связи: место ждёт игрока до 3 минут, пока за него играет его прошлое поле."
+			nm.mouse_filter = Control.MOUSE_FILTER_PASS
+			h.modulate = Color(1, 1, 1, 0.6)
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

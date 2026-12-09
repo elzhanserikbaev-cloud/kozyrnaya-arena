@@ -36,7 +36,7 @@ signal quick_switch
 const LAN_PORT := 8777
 const DISCOVERY_PORT := 8778
 const MAX_CLIENTS := 7                       # 8 игроков в лобби
-const NET_PROTOCOL := 6                      # меняется при несовместимых изменениях сетевых сообщений
+const NET_PROTOCOL := 7                      # меняется при несовместимых изменениях сетевых сообщений (7: возврат в партию, реакции)
 const ROOM_PREFIX := "kozyr-godot-v1-"
 const CLIENT_PREFIX := "kozyr-godot-c-"
 const CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # без 0/O, 1/I
@@ -44,7 +44,7 @@ const CODE_LEN := 6
 ## Быстрая игра: QUICK_SLOTS «общих столов» с постоянными PeerJS-id. Кто занял стол — ведущий.
 ## Ищущий опрашивает все столы разом (заявка kozyr:"status"); пустой стол сервер отмечает EXPIRE.
 const QUICK_SLOTS := 12
-const QUICK_PREFIX := "kozyr-godot-q6-"      # цифра = NET_PROTOCOL: разные версии не смешиваются
+const QUICK_PREFIX := "kozyr-godot-q7-"      # цифра = NET_PROTOCOL: разные версии не смешиваются
 const QUICK_PROBE_MS := 8000                 # EXPIRE от облачного PeerJS приходит через ~5–6 с
 const QUICK_MERGE_MS := 7000                 # одинокий ведущий проверяет младшие столы
 const QUICK_TRIES := 3
@@ -89,17 +89,20 @@ var room_code := ""
 var player_name := "Игрок"
 ## Принимает ли хост новых игроков (выключить при старте партии: LAN-объявление пометит open=false,
 ## онлайн-заявки получат отказ «Игра уже началась»).
+## 2.7.1: сигналинг после старта НЕ закрывается — по нему возвращаются отвалившиеся игроки
+## (заявка с resume=true проходит и при закрытом приёме). Стол быстрой игры на опрос отвечает
+## open=false («партия идёт»), поэтому новые игроки за него не садятся, а занять его нельзя,
+## пока ведущий на сервере. Освобождает стол release_table() — в конце партии.
 var accepting_players := true:
 	set(v):
 		accepting_players = v
 		_refresh_advert()
-		if not v and quick and is_host and _sig:
-			_sig.close()  # партия началась — освобождаем общий стол для других
-			_host_reconnect_at = 0
 ## Быстрая игра (подбор игроков), а не комната по коду.
 var quick := false
 ## Номер общего стола (у ведущего — свой, у игрока — к которому подключается).
 var quick_slot := 0
+## Клиент: подключение — возврат в начатую партию (заявка kozyr:"join" с resume=true).
+var resume := false
 
 var _q_phase := ""          # "" | "probe" | "join" | "claim"
 var _q_res := {}            # slot -> {"st": "open"|"closed"|"empty", "humans": n}
@@ -308,6 +311,51 @@ func quick_match() -> void:
 		_fail("Нет соединения с сервером комнат")
 
 
+## Клиент: куда подключён сейчас — чтобы после обрыва войти снова тем же способом.
+## {mode:"lan", ip, port} | {mode:"online", peer, code}; пусто, если не клиент.
+func target() -> Dictionary:
+	if is_host or mode == "":
+		return {}
+	if mode == "lan":
+		return {"mode": "lan", "ip": _lan_ip, "port": _lan_port}
+	return {"mode": "online", "peer": _host_peer, "code": room_code}
+
+
+## Войти снова туда же (возврат в партию после обрыва связи). Ошибки — обычным connection_failed.
+func rejoin(t: Dictionary) -> void:
+	if String(t.get("mode", "")) == "lan":
+		join_lan(String(t.get("ip", "")), int(t.get("port", LAN_PORT)))
+		resume = true
+		return
+	var peer := String(t.get("peer", ""))
+	leave()
+	if peer == "":
+		_fail("Неизвестно, куда возвращаться")
+		return
+	if not online_supported():
+		_fail("Онлайн-игра недоступна: нет модуля WebRTC")
+		return
+	mode = "online"
+	is_host = false
+	resume = true
+	room_code = String(t.get("code", ""))
+	_host_peer = peer
+	_phase = "connecting"
+	_expire_count = 0
+	_rtc_attempt = 0
+	_deadline = Time.get_ticks_msec() + ONLINE_TOTAL_TIMEOUT
+	_ensure_sig()
+	if _sig.open(CLIENT_PREFIX + PeerJSSignaling.random_token(16)) != OK:
+		_fail("Нет соединения с сервером комнат")
+
+
+## Ведущий быстрой игры: партия кончилась — уходим с сервера, стол свободен для других.
+func release_table() -> void:
+	if quick and is_host and _sig:
+		_sig.close()
+		_host_reconnect_at = 0
+
+
 static func quick_peer(slot: int) -> String:
 	return QUICK_PREFIX + str(slot)
 
@@ -478,6 +526,7 @@ func _teardown() -> void:
 	accepting_players = true
 	quick = false
 	quick_slot = 0
+	resume = false
 	_q_phase = ""
 	_q_res.clear()
 	_q_claim.clear()
@@ -764,14 +813,15 @@ func _host_on_join(src: String, cid: String, payload: Dictionary) -> void:
 		return
 	var p = _pending.get(cid)
 	if p == null:
-		if not accepting_players:
+		var back := bool(meta.get("resume", false))   # возврат в партию: место проверит токен (net_game)
+		if not accepting_players and not back:
 			_host_reject(src, cid, "Игра в этой комнате уже началась")
 			return
 		var used := 0
 		for q in _pending.values():
 			if not q.connected:
 				used += 1
-		if multiplayer.get_peers().size() + used >= MAX_CLIENTS:
+		if multiplayer.get_peers().size() + used >= MAX_CLIENTS and not back:
 			_host_reject(src, cid, "Комната заполнена")
 			return
 		p = {"src": src, "cid": cid, "mp_id": _next_mp_id, "conn": null, "t": Time.get_ticks_msec(), "connected": false}
@@ -834,7 +884,7 @@ func _client_send_join(new_request: bool) -> void:
 		_my_mp_id = 0
 	_join_sends += 1
 	_join_next = Time.get_ticks_msec() + JOIN_RESEND_MS
-	_sig.send("OFFER", _host_peer, _ctl_payload("offer", _cid, {"kozyr": "join", "proto": NET_PROTOCOL, "version": version_string()}))
+	_sig.send("OFFER", _host_peer, _ctl_payload("offer", _cid, {"kozyr": "join", "proto": NET_PROTOCOL, "version": version_string(), "resume": resume}))
 
 
 func _client_tick(now: int) -> void:
