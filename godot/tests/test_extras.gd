@@ -34,6 +34,7 @@ func _init() -> void:
 	test_v25()
 	test_v26()
 	test_v28()
+	test_puzzles()
 	print("\n%d проверок, ошибок: %d (%.1f с)" % [checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if fails > 0 else 0)
 
@@ -811,3 +812,12 @@ func test_v28() -> void:
 			wins += 1   # игрок (автоигрок «обычный») проиграл Шулеру
 	print("   Шулер против обычного автоигрока: %d из 20" % wins)
 	ok(wins >= 11, "Шулер обыгрывает обычного ИИ чаще половины (%d/20)" % wins)
+
+func test_puzzles() -> void:
+	section("2.8.0: головоломки решаемы, «в лоб» — нет")
+	for i in Puzzles.count():
+		var p: Dictionary = Puzzles.get_p(i)
+		var r: Dictionary = Puzzles.solve(p, 700)
+		ok(int(r.wins) > 0, "головоломка %d «%s»: есть решение (%d из %d)" % [i + 1, p.n, r.wins, r.total])
+		ok(String(r.naive) != "home", "головоломка %d: первые карты на первые линии не выигрывают" % (i + 1))
+		ok(float(r.wins) / float(r.total) < 0.5, "головоломка %d: выигрывает меньше половины расстановок" % (i + 1))

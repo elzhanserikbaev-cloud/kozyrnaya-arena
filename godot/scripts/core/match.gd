@@ -49,6 +49,9 @@ var monster: Dictionary = {}         ## Страж текущего раунда
 var ai_monster_result: Dictionary = {}   ## result() боя соперника со своим Стражем
 var _ai_monster_spent: Array = []
 var reward_log: Array = []           ## [{side:"p"|"ai", round, source, type, id}] — что выбрано (статистика/UI)
+## 2.8.0: головоломка — соперник не ходит, его отряд готовый, бой с зерном puzzle_seed (как в Puzzles.run).
+var puzzle: bool = false
+var puzzle_seed: int = 0
 
 func _init(seed_value: int = -1, extras_on: bool = false) -> void:
 	extras = extras_on
@@ -416,6 +419,10 @@ func start_battle() -> Battle:
 	phase = "battle"
 	if auto_player:
 		Ai.take_turn(p, round_n, "normal", rng)
+	if puzzle:
+		battle = Battle.new(p["board"], ai["board"], {"name": p["name"], "augs": Rules.augs_of(p)},
+			{"name": ai["name"], "ai": false, "monster": bool(ai.get("monster", false))}, puzzle_seed, round_n)
+		return battle
 	Ai.take_turn(ai, round_n, diff, rng)
 	if Ai.wants_allin(ai, int(p["hp"]), round_n, rng):
 		ai["allin"] = true

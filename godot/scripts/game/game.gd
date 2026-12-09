@@ -738,6 +738,7 @@ func _dev_args() -> void:
 		elif a == "--emptyfight": _emptyfight()
 		elif a == "--litetest": _litetest()
 		elif a == "--v26test": _v26test(args)
+		elif a == "--v28test": _v28test(args)
 		elif a.begins_with("--promoshot="): _promoshot(a.substr(12))
 		elif a == "--perftest": _perftest()
 		elif a == "--battletest": _battletest()
@@ -803,6 +804,8 @@ func _enemy_board() -> Array:
 	return m.ai.board
 
 func _enemy_name() -> String:
+	if m.puzzle:
+		return String(m.ai.name)
 	if m.extras and m.is_monster_round():
 		return String(Match.monster_info(m.round_n).title)
 	return "Соперник" if net_game == null else net_game.opp_name()
@@ -915,12 +918,13 @@ func _refresh_hud() -> void:
 	hud.set_magic_shop(m.magic_shop, int(p.gold), m.round_n)
 	hud.set_hand(p.hand, m.round_n, hand_sel, in_battle)
 	var shop_phase := m.phase == "shop" and not in_battle
+	var shop_on := shop_phase and not m.puzzle   # в головоломке магазина нет
 	hud.set_buttons({
-		"reroll": {"on": shop_phase and (m.free_roll > 0 or int(p.gold) >= 2)},
-		"xp": {"on": shop_phase and int(p.gold) >= 4 and int(p.level) < 8},
-		"lock": {"on": shop_phase, "text": "Витрина сохранена" if m.locked else "Сохранить витрину"},
+		"reroll": {"on": shop_on and (m.free_roll > 0 or int(p.gold) >= 2)},
+		"xp": {"on": shop_on and int(p.gold) >= 4 and int(p.level) < 8},
+		"lock": {"on": shop_on, "text": "Витрина сохранена" if m.locked else "Сохранить витрину"},
 		"sell": {"on": shop_phase and sel_uid >= 0},
-		"allin": {"on": shop_phase and (m.can_allin() or bool(p.allin)), "text": "Ва-банк!" if p.allin else "Ва-банк"},
+		"allin": {"on": shop_on and (m.can_allin() or bool(p.allin)), "text": "Ва-банк!" if p.allin else "Ва-банк"},
 		"fight": {"on": shop_phase},
 	})
 	hud.set_price("reroll", "0" if m.free_roll > 0 else "2")
@@ -1144,6 +1148,29 @@ func _on_act(name: String, arg: Variant) -> void:
 			_show_rules()
 		"codex":
 			_show_codex()
+		"profile":
+			_show_profile()
+		"set_theme":
+			if Profile.set_theme(String(arg)):
+				apply_theme()
+			_show_profile()
+		"last_stats":
+			_show_stats(Profile.data.get("last", {}), "profile")
+		"friends":
+			_show_friends()
+		"play_menu":
+			_show_play_menu()
+		"puzzles":
+			_show_puzzles()
+		"puzzle":
+			hud.show_overlay(null)
+			_start_puzzle(int(arg))
+		"puzzle_retry":
+			hud.show_overlay(null)
+			_start_puzzle(_puzzle_i)
+		"puzzle_next":
+			hud.show_overlay(null)
+			_start_puzzle(_puzzle_i + 1)
 		"side":
 			hud.toggle_side()
 		"tutorial":
@@ -1487,6 +1514,9 @@ func _fight() -> void:
 	var b := m.start_battle()
 	await _play_battle(b, "home")
 	var res := m.finish_battle()
+	if m.puzzle:
+		_puzzle_done(res)
+		return
 	_after_battle(res)
 
 ## Проигрывает бой Battle на столе. my_tag — за какую сторону игрок ("home"/"away").
@@ -1987,78 +2017,21 @@ func _button(text: String, action: String, arg: Variant = null, variation := "")
 		_on_act(action, arg))
 	return b
 
-func _show_start() -> void:
-	Sfx.music("menu")
-	var v := _vbox(14)
-	var logo := TextureRect.new()
-	logo.texture = UiTheme.icon("title_logo")
-	if logo.texture:
-		logo.custom_minimum_size = Vector2(560, 160)
-		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		v.add_child(logo)
-	else:
-		var t := _ink("Козырная Арена", 52, "TitleLabel")
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(t)
-	var fan := HBoxContainer.new()
-	fan.alignment = BoxContainer.ALIGNMENT_CENTER
-	fan.add_theme_constant_override("separation", -38)
-	var fan_cards := [["spadequeen", 2], ["countess", 2], ["reaper", 3], ["blooddemon", 3], ["mercqueen", 2]]
-	for i in fan_cards.size():
-		var tr := TextureRect.new()
-		tr.texture = CardFaces.face(fan_cards[i][0], fan_cards[i][1])
-		tr.custom_minimum_size = Vector2(116, 162)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.pivot_offset = Vector2(58, 220)
-		tr.rotation = deg_to_rad((i - 2) * 9)
-		fan.add_child(tr)
-	v.add_child(fan)
-	var tag := _ink("Подпольный турнир стихий: собирайте из героев покерную руку, кормите сильных слабыми и выбивайте соперников из игры.", 18)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(tag)
-	var sv := _has_save()
-	if not sv.is_empty():
-		v.add_child(_button("Продолжить: раунд %d, %s соперник" % [sv.round, Data.DIFFN[sv.diff].to_lower()], "continue", null, "GoldButton"))
-	if not bool(settings.tutorial_done):
-		v.add_child(_button("Обучение для новичков — 1 минута", "tutorial", null, "GoldButton"))
-	var diffs := HBoxContainer.new()
-	diffs.add_theme_constant_override("separation", 10)
-	for d in ["easy", "normal", "hard"]:
-		var b := _button(Data.DIFFN[d], "start", d, "BlueButton" if d == "normal" else "")
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		diffs.add_child(b)
-	v.add_child(_ink("Одиночная игра против ИИ", 20, "InkLabel"))
-	v.add_child(diffs)
-	v.add_child(_ink("С друзьями", 20, "InkLabel"))
-	var nets := HBoxContainer.new()
-	nets.add_theme_constant_override("separation", 10)
-	var b0 := _button("Быстрая игра", "net", "quick", "WoodButton")
-	b0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b0.tooltip_text = "Подбор соперников через интернет"
-	nets.add_child(b0)
-	var b1 := _button("Онлайн по коду", "net", "online", "WoodButton")
-	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nets.add_child(b1)
-	if Net.has_method("lan_supported") and Net.lan_supported():
-		var b2 := _button("По локальной сети", "net", "lan", "WoodButton")
-		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nets.add_child(b2)
-	v.add_child(nets)
-	var misc := HBoxContainer.new()
-	misc.add_theme_constant_override("separation", 10)
-	for spec in [["Как играть", "rules"], ["Легенды и Стражи", "codex"], ["Обучение", "tutorial"], ["Настройки", "settings"]]:
-		var mb := _button(spec[0], spec[1])
-		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		misc.add_child(mb)
-	v.add_child(misc)
-	hud.show_overlay(v)
-
 const RULES_TEXT := """Магазин. Каждый раунд приносит 5 золота и проценты с накоплений (1 за каждые 10, до 5). Купите героя кликом по карте внизу. Три одинаковые карты сливаются в ★★, три ★★ — в ★★★. «Новые карты» — обновить витрину за 2 золота. «Опыт +4» — поднять уровень (больше героев на поле). «Сохранить витрину» — магазин не обновится в следующем раунде. Наведите на любую кнопку — появится подсказка.
 
 Поле — это ваша рука. До 5 героев на линиях. Пара, две пары, тройка, стрит, флеш, фулл-хаус, каре (только с Джокером) и стрит-флеш усиливают весь отряд. Комбинацию собирают только разные герои: копии одного считаются одной картой.
 
 Стихии — союзы. 2 или 4 разных героя одной стихии: Лёд — криты, Огонь — отряд лечится каждый ход, Свет — щит на старте боя, Природа — больше ОЗ. Стихия, чей союз действует на ваш отряд, горит на эмблеме в центре арены и на борту стола (4 героя — ярче). Подробно о союзах — кнопка «Сведения» вверху.
+
+Классы. У каждого героя есть ещё и класс: Клинки, Стражи, Чародеи или Кровь. 2 или 4 разных героя одного класса — союз класса, но бонус получают только герои этого класса: Клинки бьют сильнее, Стражи крепче, Чародеи начинают бой с маной, Кровь лечится от своих ударов. Класс героя написан под увеличенной картой.
+
+Аугменты. В раундах 2, 7 и 12 — выбор одного из трёх особых умений отряда на всю партию: от «Краплёной колоды» (рука на ступень старше) до «Богатого покровителя» (+2 золота каждый раунд). Взятые аугменты — в «Сведениях».
+
+Соперники. Новичок, Обычный, Тяжёлый и Шулер. Шулер получает столько же золота, сколько Тяжёлый, но считает шансы рук и докупает недостающие карты.
+
+Головоломки. Готовый расклад без магазина: выберите и расставьте героев так, чтобы выиграть бой.
+
+Профиль. Достижения, статистика, история партий и оформление стола, которое открывается за достижения. После каждой партии — итоги с графиками.
 
 Быстрый старт. Партия начинается сразу с уровня 2 (3 героя на поле) и 8 золота.
 
@@ -2149,7 +2122,7 @@ func _show_settings() -> void:
 ## Справочник: все легенды (способности по ★) и Стражи арены (раунды, свита, ярость).
 func _show_codex() -> void:
 	var v := _vbox(10)
-	v.add_child(_ink("Легенды и Стражи", 34, "TitleLabel"))
+	v.add_child(_ink("Справочник: легенды, Стражи, классы, аугменты", 30, "TitleLabel"))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(820, 540)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2175,6 +2148,25 @@ func _show_codex() -> void:
 		var minions: Array = (th.minions as Array).map(func(x): return String(Data.HEROES[x].n))
 		var body := "Раунды %s… · свита: %s\n%s: %s\nЯрость (меньше половины ОЗ) — %s" % [", ".join(rounds), ", ".join(minions), bd.ab.n, Data.ab_desc(th.boss, 1), rage.get(th.boss, "")]
 		list.add_child(_codex_row(CardFaces.face(th.boss, 1), String(th.name), body, Color("7a2e22")))
+	# 2.8.0: классы и аугменты
+	list.add_child(HSeparator.new())
+	list.add_child(_ink("КЛАССЫ — 2 или 4 разных героя одного класса на поле; бонус получают только герои этого класса.", 16, "MutedLabel"))
+	for k in Data.CLASS_KEYS:
+		var ci: Dictionary = Data.CLASSES[k]
+		var members: Array = []
+		for id in Data.BASE_HEROES:
+			if Data.class_of(id) == k:
+				members.append(String(Data.HEROES[id].n))
+		var ct := _ink("%s — %s. 2 героя: %s; 4 героя: %s.\n%s" % [ci.n, ci.about, ci.desc1, ci.desc2, ", ".join(members)], 15)
+		ct.custom_minimum_size.x = 780
+		ct.add_theme_color_override("font_color", (ci.color as Color).lightened(0.35))
+		list.add_child(ct)
+	list.add_child(HSeparator.new())
+	list.add_child(_ink("АУГМЕНТЫ — выбор одного из трёх в раундах 2, 7 и 12, действует до конца партии.", 16, "MutedLabel"))
+	for a in Data.AUGS:
+		var at := _ink("%s — %s" % [Data.AUGS[a].n, Data.AUGS[a].d], 15)
+		at.custom_minimum_size.x = 780
+		list.add_child(at)
 	v.add_child(sc)
 	v.add_child(_button("Назад", "menu" if not in_battle and m.round_n <= 1 and m.phase == "shop" and Rules.all_units(m.p).is_empty() else "close", null, "GoldButton"))
 	hud.show_overlay(v)
@@ -2373,7 +2365,7 @@ func _show_game_over(res: Dictionary) -> void:
 	var v := _vbox(12)
 	var o: String = res.over
 	v.add_child(_ink({"win": "Вы забрали банк!", "lose": "Игра окончена", "draw": "Ничья"}[o], 46, "TitleLabel"))
-	v.add_child(_ink("Раунд %d. Ваш уровень %d, рука «%s»." % [m.round_n, m.p.level, Data.HANDS[Rules.team_info(Rules.board_units(m.p)).hand].n], 19))
+	v.add_child(_stats_block(Profile.data.get("last", {})))
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	v.add_child(_button("Новая игра", "menu", null, "GoldButton"))
@@ -2391,3 +2383,438 @@ func _on_achievement(id: String) -> void:
 	for tid in Profile.THEMES:
 		if String(Profile.THEMES[tid].need) == id:
 			hud.toast("Открыто оформление стола: «%s» (Профиль)" % Profile.THEMES[tid].n, "good")
+
+## Кнопка-«плитка» для меню: крупный заголовок и подпись под ним.
+func _tile(title: String, sub: String, action: String, arg: Variant = null, variation := "", w := 0.0, h := 74.0) -> Button:
+	var b := _button("", action, arg, variation)
+	b.custom_minimum_size = Vector2(w, h)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := Label.new()
+	t.text = title
+	t.theme_type_variation = "TitleLabel"
+	t.add_theme_font_size_override("font_size", 21)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(t)
+	if sub != "":
+		var s := Label.new()
+		s.text = sub
+		s.add_theme_font_size_override("font_size", 14)
+		s.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(s)
+	b.add_child(vb)
+	return b
+
+## Главное меню (2.8.0): крупные плитки «Играть», «С друзьями», «Головоломки», строка профиля.
+func _show_start() -> void:
+	Sfx.music("menu")
+	var v := _vbox(12)
+	var logo := TextureRect.new()
+	logo.texture = UiTheme.icon("title_logo")
+	if logo.texture:
+		logo.custom_minimum_size = Vector2(520, 140)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		v.add_child(logo)
+	else:
+		var t := _ink("Козырная Арена", 52, "TitleLabel")
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+	var fan := HBoxContainer.new()
+	fan.alignment = BoxContainer.ALIGNMENT_CENTER
+	fan.add_theme_constant_override("separation", -34)
+	var fan_cards := [["spadequeen", 2], ["countess", 2], ["reaper", 3], ["blooddemon", 3], ["mercqueen", 2]]
+	for i in fan_cards.size():
+		var tr := TextureRect.new()
+		tr.texture = CardFaces.face(fan_cards[i][0], fan_cards[i][1])
+		tr.custom_minimum_size = Vector2(98, 137)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.pivot_offset = Vector2(49, 190)
+		tr.rotation = deg_to_rad((i - 2) * 9)
+		fan.add_child(tr)
+	v.add_child(fan)
+	# строка профиля
+	var pd: Dictionary = Profile.data
+	var games: int = int(pd.games) + int(pd.net_games)
+	var line := "Покерные руки из героев, союзы стихий и классов, Стражи арены и легенды."
+	if games > 0:
+		line = "Партий: %d · побед над ИИ: %d · первых мест в сети: %d · достижений: %d из %d" % [games, int(pd.wins), int(pd.net_wins), Profile.ach_count(), Profile.ACH.size()]
+	var pl := _ink(line, 16, "MutedLabel")
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(pl)
+	var sv := _has_save()
+	if not sv.is_empty():
+		var cont := _tile("Продолжить партию", "Раунд %d · соперник: %s" % [int(sv.round), Data.DIFFN.get(String(sv.diff), "Обычный")], "continue", null, "GoldButton", 0, 66)
+		v.add_child(cont)
+	if not bool(settings.tutorial_done):
+		v.add_child(_tile("Обучение для новичков", "1 минута — купить, поставить на линию, в бой", "tutorial", null, "GoldButton" if sv.is_empty() else "", 0, 62))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var t1 := _tile("Играть", "против ИИ: от Новичка до Шулера", "play_menu", null, "BlueButton" if not sv.is_empty() or bool(settings.tutorial_done) else "", 0, 92)
+	var t2 := _tile("С друзьями", "быстрая игра, по коду, по сети", "friends", null, "WoodButton", 0, 92)
+	var solved: int = (Profile.data.puzzles as Dictionary).size()
+	var t3 := _tile("Головоломки", "решено %d из %d" % [solved, Puzzles.count()], "puzzles", null, "WoodButton", 0, 92)
+	for t in [t1, t2, t3]:
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.custom_minimum_size.x = 210
+		row.add_child(t)
+	v.add_child(row)
+	var misc := HBoxContainer.new()
+	misc.add_theme_constant_override("separation", 10)
+	for spec in [["Профиль", "profile"], ["Как играть", "rules"], ["Справочник", "codex"], ["Настройки", "settings"]]:
+		var mb := _button(spec[0], spec[1])
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		misc.add_child(mb)
+	v.add_child(misc)
+	var ver := _ink("версия %s" % String(ProjectSettings.get_setting("application/config/version", "")), 13, "MutedLabel")
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.add_child(ver)
+	hud.show_overlay(v)
+
+const DIFF_ABOUT := {"easy": "редко обновляет витрину, магию берёт через раунд", "normal": "честный соперник без бонусов",
+	"hard": "+2 золота за раунд, тратит деньги на поиск карт", "shark": "как «Тяжёлый», но считает шансы рук и докупает нужные карты"}
+
+## «Играть»: выбор соперника.
+func _show_play_menu() -> void:
+	var v := _vbox(12)
+	v.add_child(_ink("Одиночная игра", 36, "TitleLabel"))
+	v.add_child(_ink("Выберите соперника. Победы над «Тяжёлым» и «Шулером» открывают новое оформление стола.", 16, "MutedLabel"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	for d in Data.DIFF_KEYS:
+		var bd: Dictionary = Profile.data.by_diff.get(d, {})
+		var rec := ("  ·  побед %d из %d" % [int(bd.get("wins", 0)), int(bd.get("games", 0))]) if int(bd.get("games", 0)) > 0 else ""
+		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "BlueButton" if d == "normal" else ("GoldButton" if d == "shark" else ""), 300, 84)
+		grid.add_child(t)
+	v.add_child(grid)
+	v.add_child(_button("Назад", "menu"))
+	hud.show_overlay(v)
+
+# ---------------- профиль ----------------
+
+func _icon_tex(key: String) -> Texture2D:
+	if key.begins_with("ui:"):
+		return UiTheme.icon(key.substr(3))
+	var p := "res://assets/portraits/magic_%s.png" % key
+	return load(p) if ResourceLoader.exists(p) else null
+
+func _show_profile() -> void:
+	var v := _vbox(10)
+	var head := HBoxContainer.new()
+	var title := _ink("Профиль", 36, "TitleLabel")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_button("Назад", "menu", null, "GoldButton"))
+	v.add_child(head)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(900, 560)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list := _vbox(12)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	var pd: Dictionary = Profile.data
+	var g: int = int(pd.games)
+	var stats := "Партий против ИИ: %d · побед: %d%s · лучшая партия: %d раундов\nСетевых партий: %d · первых мест: %d" % [g, int(pd.wins),
+		(" (%d%%)" % roundi(100.0 * int(pd.wins) / g)) if g > 0 else "", int(pd.best_round), int(pd.net_games), int(pd.net_wins)]
+	var diffs: Array = []
+	for d in Data.DIFF_KEYS:
+		var bd: Dictionary = pd.by_diff.get(d, {})
+		if int(bd.get("games", 0)) > 0:
+			diffs.append("%s %d/%d" % [Data.DIFFN[d], int(bd.wins), int(bd.games)])
+	if not diffs.is_empty():
+		stats += "\nПобеды по соперникам: " + ", ".join(diffs)
+	var hands: Dictionary = pd.hands
+	if not hands.is_empty():
+		var hk: Array = hands.keys()
+		hk.sort_custom(func(a, b): return int(hands[a]) > int(hands[b]))
+		stats += "\nЧаще всего в бою: " + ", ".join(hk.slice(0, 3).map(func(k): return "%s ×%d" % [Data.HANDS[k].n, int(hands[k])]))
+	list.add_child(_ink(stats, 17))
+	if not (pd.last as Dictionary).is_empty():
+		list.add_child(_button("Итоги последней партии — графики", "last_stats"))
+	# достижения
+	list.add_child(_ink("ДОСТИЖЕНИЯ — %d из %d" % [Profile.ach_count(), Profile.ACH.size()], 16, "HeaderLabel"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	for id in Profile.ACH:
+		var a: Dictionary = Profile.ACH[id]
+		var got: bool = Profile.has(id)
+		var cell := PanelContainer.new()
+		cell.theme_type_variation = "ChipPanel"
+		cell.custom_minimum_size = Vector2(430, 60)
+		cell.modulate = Color.WHITE if got else Color(1, 1, 1, 0.42)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		var ic := TextureRect.new()
+		ic.texture = _icon_tex(String(a.icon))
+		ic.custom_minimum_size = Vector2(44, 44)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var vb := _vbox(0)
+		var t := _ink(String(a.n) + ("" if got else "  (закрыто)"), 17, "TitleLabel")
+		t.custom_minimum_size.x = 340
+		var dsc := _ink(String(a.d), 14, "MutedLabel")
+		dsc.custom_minimum_size.x = 340
+		vb.add_child(t); vb.add_child(dsc)
+		hb.add_child(ic); hb.add_child(vb)
+		cell.add_child(hb)
+		grid.add_child(cell)
+	list.add_child(grid)
+	# оформление стола
+	list.add_child(_ink("ОФОРМЛЕНИЕ СТОЛА", 16, "HeaderLabel"))
+	var th := HFlowContainer.new()
+	th.add_theme_constant_override("h_separation", 8)
+	th.add_theme_constant_override("v_separation", 8)
+	var cur_th: String = String(pd.get("theme", "stone"))
+	for id in Profile.THEMES:
+		var tdef: Dictionary = Profile.THEMES[id]
+		var open: bool = Profile.theme_open(id)
+		var sub: String = "выбрано" if id == cur_th else ("" if open else "откроет: «%s»" % Profile.ACH[tdef.need].n)
+		var b := _tile(String(tdef.n), sub, "set_theme", id, "GoldButton" if id == cur_th else ("BlueButton" if open else ""), 210, 64)
+		b.disabled = not open
+		var sw := ColorRect.new()
+		sw.color = Color(0.45, 0.45, 0.47) * tdef.felt
+		sw.custom_minimum_size = Vector2(14, 14)
+		sw.position = Vector2(8, 8)
+		sw.size = Vector2(14, 14)
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(sw)
+		th.add_child(b)
+	list.add_child(th)
+	# история
+	var hist: Array = pd.history
+	if not hist.is_empty():
+		list.add_child(_ink("ПОСЛЕДНИЕ ПАРТИИ", 16, "HeaderLabel"))
+		for h in hist.slice(0, 10):
+			var when := Time.get_datetime_string_from_unix_time(int(h.t) + int(Time.get_time_zone_from_system().bias) * 60).replace("T", " ").substr(0, 16)
+			var what: String = ("Сеть, место %d из %d" % [int(h.place), int(h.players)]) if h.mode == "net" else ("ИИ «%s»" % Data.DIFFN.get(String(h.diff), "?"))
+			var res: String = {"win": "победа", "lose": "поражение", "draw": "ничья"}.get(String(h.result), "")
+			list.add_child(_ink("%s · %s · %s · %d раундов · лучшая рука: %s" % [when, what, res, int(h.rounds), Data.HANDS.get(String(h.hand), Data.HANDS.high).n], 15))
+	v.add_child(sc)
+	hud.show_overlay(v)
+
+# ---------------- итоги партии с графиками ----------------
+
+## Графики и цифры партии g (Profile.cur/last). back — действие кнопки «Назад» ("" — без кнопки).
+func _stats_block(g: Dictionary) -> Control:
+	var v := _vbox(8)
+	var rounds: Array = g.get("rounds", [])
+	if rounds.is_empty():
+		v.add_child(_ink("Статистики пока нет — сыграйте партию.", 17))
+		return v
+	var hp: Array = rounds.map(func(r): return float(r.hp))
+	var ehp: Array = rounds.map(func(r): return float(r.ehp))
+	var gold: Array = rounds.map(func(r): return float(r.gold))
+	var lvl: Array = rounds.map(func(r): return float(r.level) * 5.0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var c1 := LineChart.new().setup("Очки здоровья по раундам", [
+		{"name": "Вы", "color": Color("5fd07a"), "values": hp},
+		{"name": "Соперник" if String(g.get("mode", "")) != "net" else "Ваш соперник", "color": Color("e0685a"), "values": ehp}], 100.0 if hp.max() <= 100 and ehp.max() <= 100 else -1.0)
+	var c2 := LineChart.new().setup("Золото и уровень", [
+		{"name": "Золото", "color": Color("f3cf73"), "values": gold, "bars": true},
+		{"name": "Уровень ×5", "color": Color("8fb8ff"), "values": lvl}])
+	c1.custom_minimum_size = Vector2(450, 210)
+	c2.custom_minimum_size = Vector2(450, 210)
+	row.add_child(c1); row.add_child(c2)
+	v.add_child(row)
+	var wins := rounds.filter(func(r): return r.outcome == "win").size()
+	var losses := rounds.filter(func(r): return r.outcome == "lose").size()
+	var dealt := 0
+	var taken := 0
+	for r in rounds:
+		dealt += int(r.dmg_e)
+		taken += int(r.dmg_p)
+	var txt := "Раундов: %d · побед %d, поражений %d · лучшая серия: %d · урон соперникам: %d ОЗ, вам: %d ОЗ\nЛучшая рука: %s" % [
+		rounds.size(), wins, losses, int(g.get("max_streak", 0)), dealt, taken, Data.HANDS.get(String(g.get("best_hand", "high")), Data.HANDS.high).n]
+	if int(g.get("monsters", 0)) > 0:
+		txt += " · Стражей повержено: %d" % int(g.monsters)
+	var augs: Array = g.get("augs", [])
+	if not augs.is_empty():
+		txt += "\nАугменты: " + ", ".join(augs.map(func(a): return String(Data.AUGS[a].n) if Data.AUGS.has(a) else String(a)))
+	var dmg: Dictionary = g.get("dmg", {})
+	if not dmg.is_empty():
+		var ids: Array = dmg.keys()
+		ids.sort_custom(func(a, b): return int(dmg[a]) > int(dmg[b]))
+		txt += "\nБольше всех урона: " + ", ".join(ids.slice(0, 3).map(func(id): return "%s — %d" % [Data.HEROES[id].n if Data.HEROES.has(id) else id, int(dmg[id])]))
+	v.add_child(_ink(txt, 16))
+	return v
+
+func _show_stats(g: Dictionary, back := "menu") -> void:
+	var v := _vbox(10)
+	v.add_child(_ink("Итоги партии", 34, "TitleLabel"))
+	v.add_child(_stats_block(g))
+	v.add_child(_button("Назад", back, null, "GoldButton"))
+	hud.show_overlay(v)
+
+# ---------------- головоломки ----------------
+var _puzzle_i := 0
+
+func _show_puzzles() -> void:
+	var v := _vbox(10)
+	v.add_child(_ink("Головоломки", 36, "TitleLabel"))
+	v.add_child(_ink("Готовый расклад: выберите героев, расставьте по линиям, наденьте усиления и выиграйте бой. Магазина нет. Бой каждый раз идёт одинаково — ищите правильную расстановку.", 16, "MutedLabel"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for i in Puzzles.count():
+		var p: Dictionary = Puzzles.get_p(i)
+		var done: bool = Profile.puzzle_solved(str(i))
+		grid.add_child(_tile("%d. %s" % [i + 1, p.n], "решено ✓" if done else "поле: %d героя" % Puzzles.cap(p) if Puzzles.cap(p) < 5 else "поле: 5 героев", "puzzle", i, "GoldButton" if done else "", 330, 66))
+	v.add_child(grid)
+	v.add_child(_button("Назад", "menu"))
+	hud.show_overlay(v)
+
+func _start_puzzle(i: int) -> void:
+	if i >= Puzzles.count():
+		_show_puzzles()
+		return
+	_puzzle_i = i
+	var p: Dictionary = Puzzles.get_p(i)
+	hud.reset_hp()
+	Sfx.music("game")
+	for k in cards:
+		cards[k].queue_free()
+	cards.clear()
+	Rules.next_uid_value = 1
+	m = Match.new(int(p.seed), false)
+	m.new_game("normal")
+	m.puzzle = true
+	m.puzzle_seed = int(p.seed)
+	m.round_n = int(p.round)
+	m.p.level = int(p.level)
+	m.p.xp = 0
+	m.p.gold = 0
+	m.p.board = [null, null, null, null, null]
+	var bench: Array = []
+	bench.resize(Data.BENCH_SIZE)
+	for j in (p.units as Array).size():
+		bench[j] = Rules.new_unit(String(p.units[j][0]), int(p.units[j][1]))
+	m.p.bench = bench
+	m.p.hand = (p.items as Array).duplicate()
+	if p.has("augs"):
+		m.p.augs = (p.augs as Array).duplicate()
+	m.ai.board = Puzzles.enemy_board(p)
+	m.ai.name = "Страж арены" if p.has("monster") else "Головоломка %d" % (i + 1)
+	m.ai.monster = p.has("monster")
+	m.shop = [null, null, null, null, null]
+	m.magic_shop = [null, null]
+	m.free_roll = 0
+	sel_uid = -1; hand_sel = -1
+	hud.clear_log()
+	_sync_all()
+	hud.toast("Головоломка: %s" % p.n, "good")
+	var v := _vbox(10)
+	v.add_child(_ink("%d. %s" % [i + 1, p.n], 34, "TitleLabel"))
+	v.add_child(_ink(String(p.d), 18))
+	v.add_child(_ink("Поставьте до %d героев со скамьи на линии%s и нажмите «В бой!». Наведите на карту врага, чтобы узнать её способность." % [Puzzles.cap(p), (", наденьте усиление из руки (клик по карте магии, затем по герою)" if not (p.items as Array).is_empty() else "")], 16, "MutedLabel"))
+	v.add_child(_button("Начать", "close", null, "GoldButton"))
+	hud.show_overlay(v)
+
+func _puzzle_done(res: Dictionary) -> void:
+	for k in cards:
+		(cards[k] as Card3D).reset_pose()
+	var win: bool = String(res.get("outcome", "")) == "win"
+	Sfx.play("win" if win else "lose")
+	if win:
+		Profile.solve_puzzle(str(_puzzle_i), Puzzles.count())
+	var v := _vbox(10)
+	var t := _ink("Решено!" if win else ("Ничья — почти!" if String(res.outcome) == "draw" else "Не вышло"), 42, "TitleLabel")
+	t.add_theme_color_override("font_color", Color("2f7a3a") if win else Color("9a2b22"))
+	v.add_child(t)
+	v.add_child(_ink("Головоломка %d из %d решена. Решено всего: %d." % [_puzzle_i + 1, Puzzles.count(), (Profile.data.puzzles as Dictionary).size()] if win
+		else "Попробуйте других героев или другие линии: бой всегда идёт одинаково, значит, всё решает расстановка.", 18))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(_button("Ещё раз", "puzzle_retry", null, "" if win else "GoldButton"))
+	if _puzzle_i + 1 < Puzzles.count():
+		row.add_child(_button("Следующая", "puzzle_next", null, "GoldButton" if win else ""))
+	row.add_child(_button("Все головоломки", "puzzles"))
+	row.add_child(_button("Главное меню", "menu"))
+	v.add_child(row)
+	hud.show_overlay(v)
+
+## «С друзьями»: три способа сетевой игры.
+func _show_friends() -> void:
+	var v := _vbox(12)
+	v.add_child(_ink("С друзьями", 36, "TitleLabel"))
+	v.add_child(_ink("До 8 игроков за столом, пустые места занимают боты. Каждый раунд — бой с одним из соперников; последний выживший забирает банк.", 16, "MutedLabel"))
+	v.add_child(_tile("Быстрая игра", "подбор соперников через интернет — без кода", "net", "quick", "BlueButton", 520, 74))
+	v.add_child(_tile("Онлайн по коду", "создайте стол и пришлите другу 6 букв", "net", "online", "WoodButton", 520, 74))
+	if Net.has_method("lan_supported") and Net.lan_supported():
+		v.add_child(_tile("По локальной сети", "все в одной Wi-Fi сети", "net", "lan", "WoodButton", 520, 74))
+	v.add_child(_button("Назад", "menu"))
+	hud.show_overlay(v)
+
+## Автотест 2.8.0 (окно за экраном): меню, «Играть», профиль, головоломка (решение перебором), итоги с графиками.
+func _v28test(args: PackedStringArray) -> void:
+	var dir := ""
+	for a in args:
+		if a.begins_with("--vdir="): dir = a.substr(7)
+	var fails: Array = []
+	var chk := func(c: bool, msg: String):
+		print(("  ok " if c else "  FAIL ") + msg)
+		if not c: fails.append(msg)
+	var shot := func(n: String):
+		await get_tree().create_timer(0.6).timeout
+		if dir != "":
+			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
+	await get_tree().create_timer(1.0).timeout
+	_show_start()
+	await shot.call("m1_start")
+	chk.call(hud.overlay.visible, "главное меню открыто")
+	_on_act("play_menu", null)
+	await shot.call("m2_play")
+	_on_act("friends", null)
+	await shot.call("m3_friends")
+	# профиль: фиктивная партия для графиков
+	Profile.start_game("solo", "shark")
+	for r in 9:
+		Profile.cur.rounds.append({"r": r + 1, "hp": 100 - r * 6, "ehp": 100 - r * 9, "gold": 4 + r * 3 % 11, "level": 2 + r / 2, "hand": "pair",
+			"outcome": "win" if r % 3 else "lose", "dmg_p": 6, "dmg_e": 9, "monster": false, "opp": ""})
+	Profile.cur.dmg = {"reaper": 1520, "countess": 980, "cutpurse": 300}
+	Profile.cur.augs = ["glass", "marked"]
+	Profile.end_game("win")
+	chk.call(Profile.has("first_win") and Profile.has("win_shark"), "достижения за победу над Шулером открыты")
+	chk.call(Profile.theme_open("royal"), "оформление «Золото королей» открыто")
+	_on_act("set_theme", "royal")
+	_on_act("profile", null)
+	await shot.call("m4_profile")
+	_on_act("last_stats", null)
+	await shot.call("m5_stats")
+	# головоломка 1: ставим найденное перебором решение и играем бой
+	_on_act("puzzles", null)
+	await shot.call("m6_puzzles")
+	var sol: Dictionary = Puzzles.solve(Puzzles.get_p(0), 600)
+	chk.call(not (sol.example as Array).is_empty(), "у головоломки 1 есть решение")
+	_on_act("puzzle", 0)
+	await get_tree().process_frame
+	hud.show_overlay(null)
+	for lane in 5:
+		var e = sol.example[lane]
+		if e == null: continue
+		for bi in (m.p.bench as Array).size():
+			var u = m.p.bench[bi]
+			if u != null and String(u.id) == String(e.id):
+				m.move("bench", bi, "board", lane)
+				break
+	_sync_all()
+	await shot.call("m7_puzzle")
+	skip_battle = true
+	await _fight()
+	await get_tree().create_timer(0.5).timeout
+	chk.call(Profile.puzzle_solved("0"), "головоломка 1 решена")
+	await shot.call("m8_solved")
+	print("V28TEST ", "OK" if fails.is_empty() else "FAIL " + str(fails))
+	get_tree().quit()

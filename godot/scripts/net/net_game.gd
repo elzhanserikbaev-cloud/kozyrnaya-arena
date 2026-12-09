@@ -787,7 +787,7 @@ func ready_for_battle() -> void:
 	m.phase = "wait"
 	var spells: Array = (m.p.hand as Array).filter(func(k): return Data.MAGIC[k].k == "spell")
 	_send_keep()
-	_to_host("submit", [{"board": m.p.board.duplicate(true), "spells": spells, "allin": m.p.allin, "level": m.p.level}])
+	_to_host("submit", [{"board": m.p.board.duplicate(true), "spells": spells, "allin": m.p.allin, "level": m.p.level, "augs": Rules.augs_of(m.p).duplicate()}])
 	game.hud.set_hint("Ждём остальных игроков…")
 	game._refresh_hud()
 	game.hud.set_hint("Ждём остальных игроков…")
@@ -796,7 +796,7 @@ func _c_battle_begin(info: Dictionary) -> void:
 	waiting = false
 	deadline_local = 0.0
 	var m: Match = game.m
-	if not m.pending_reward.is_empty() and m.reward_source == "event":
+	if not m.pending_reward.is_empty() and m.reward_source in ["event", "augment"]:
 		# ведущий начал бой по таймауту, а подарок «Перекрёстка» не выбран — выбираем за игрока, чтобы не застрять
 		var ch: Dictionary = m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
 		game.hud.show_overlay(null)
@@ -909,7 +909,7 @@ func _advance_to(rn: int) -> void:
 		m.round_n = round_n
 		m.begin_round(false)
 	round_n = m.round_n
-	if not m.pending_reward.is_empty() and m.reward_source == "event":
+	if not m.pending_reward.is_empty() and m.reward_source in ["event", "augment"]:
 		m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))   # «Перекрёсток» пропущенного раунда
 
 func next_round() -> void:
@@ -923,7 +923,7 @@ func next_round() -> void:
 	if round_n == _late_round:
 		# вернулись, когда бои этого раунда уже шли (за нас играло прошлое поле) — ждём итог
 		_late_round = 0
-		if not m.pending_reward.is_empty() and m.reward_source == "event":
+		if not m.pending_reward.is_empty() and m.reward_source in ["event", "augment"]:
 			m.choose_reward(Ai.choose_reward(m.p, m.pending_reward))
 		m.phase = "wait"
 		waiting = true
@@ -948,12 +948,14 @@ func _c_game_over(place: int, list: Array) -> void:
 	_reconnecting = false
 	view = "play"
 	_clear_resume()
+	Profile.end_game("win" if place == 1 else "lose", place, list.size())
 	var v: VBoxContainer = game._vbox(10)
 	v.add_child(game._ink("Вы забрали банк!" if place == 1 else "Ваше место: %d" % place, 44, "TitleLabel"))
 	var sorted := list.duplicate()
 	sorted.sort_custom(func(a, b): return (int(a.place) if int(a.place) > 0 else 99) < (int(b.place) if int(b.place) > 0 else 99))
 	for p in sorted:
 		v.add_child(game._ink("%d. %s — %d ОЗ%s" % [int(p.place), p.name, int(p.hp), " · бот" if p.bot else ""], 19))
+	v.add_child(game._stats_block(Profile.data.get("last", {})))
 	v.add_child(game._button("В главное меню", "net_leave", null, "GoldButton"))
 	game.hud.show_overlay(v)
 
@@ -969,6 +971,14 @@ func _h_submit(from: int, snap: Dictionary) -> void:
 			spells.append(k)
 	snap.spells = spells
 	snap.allin = bool(snap.get("allin", false)) and int(p.allin_cd) <= h_round
+	var augs: Array = []
+	for k in snap.get("augs", []):
+		if Data.AUGS.has(String(k)) and not augs.has(String(k)) and augs.size() < Data.AUG_ROUNDS.size():
+			augs.append(String(k))
+	snap.augs = augs
+	if augs.has("second_wind") and not p.get("sw_done", false):
+		p.sw_done = true   # «Второе дыхание»: ОЗ в сети считает ведущий
+		p.hp = int(p.hp) + 20
 	p.snap = snap
 	p.submitted = true
 	var now := Time.get_ticks_msec() / 1000.0
@@ -1044,10 +1054,17 @@ func _bot_turn(p: Dictionary) -> void:
 		Rules.add_xp(s, 2)
 	if Match.is_event_round(h_round) and not Rules.classic:
 		_bot_event(p)
+	if Match.is_aug_round(h_round) and not Rules.classic:
+		var ao: Array = Match.gen_aug_offers(s, _rng)
+		if not ao.is_empty():
+			Match.apply_aug(s, String(ao[Ai.choose_reward(s, ao)].key), _rng)
+			p.hp = int(s.hp)
+	if h_round > 1:
+		Match.aug_round_start(s, h_round, _rng)
 	Ai.take_turn(s, h_round, "normal", _rng)
 	Ai.magic(s, h_round, "normal", _rng)
 	var spells: Array = (s.hand as Array).filter(func(k): return Data.MAGIC[k].k == "spell")
-	p.snap = {"board": Rules.clean_board(s.board), "spells": spells, "allin": false, "level": s.level}
+	p.snap = {"board": Rules.clean_board(s.board), "spells": spells, "allin": false, "level": s.level, "augs": Rules.augs_of(s).duplicate()}
 	var top := 0
 	for id in H:
 		if H[id] != p and H[id].alive:
@@ -1090,8 +1107,8 @@ func _start_round_battles() -> void:
 		var ai_home: bool = hp_.bot
 		var ai_away: bool = ap.bot or ghost
 		var b := Battle.new(hp_.snap.board, ap.snap.board,
-			{"name": hp_.name, "ai": ai_home, "hand": hp_.snap.spells if ai_home else [], "allin": hp_.snap.allin},
-			{"name": ap.name, "ai": ai_away, "hand": (ap.snap.spells if ai_away else []).duplicate(), "allin": false if ghost else ap.snap.allin},
+			{"name": hp_.name, "ai": ai_home, "hand": hp_.snap.spells if ai_home else [], "allin": hp_.snap.allin, "augs": hp_.snap.get("augs", [])},
+			{"name": ap.name, "ai": ai_away, "hand": (ap.snap.spells if ai_away else []).duplicate(), "allin": false if ghost else ap.snap.allin, "augs": ap.snap.get("augs", [])},
 			_rng.next_seed(), h_round)
 		var bt := {"b": b, "home": pr[0], "away": pr[1], "ghost": ghost, "acks": {}, "t": 0.0, "done": false, "step": 0}
 		_battles.append(bt)
@@ -1149,7 +1166,7 @@ func _start_monster_battles(alive: Array) -> void:
 		var p: Dictionary = H[id]
 		p.snap.allin = false
 		var b := Battle.new(p.snap.board, (mi.board as Array).duplicate(true),
-			{"name": p.name, "ai": p.bot, "hand": p.snap.spells if p.bot else [], "allin": false},
+			{"name": p.name, "ai": p.bot, "hand": p.snap.spells if p.bot else [], "allin": false, "augs": p.snap.get("augs", [])},
 			{"name": mi.title, "ai": false, "hand": [], "monster": true}, _rng.next_seed(), h_round)
 		var bt := {"b": b, "home": id, "away": 0, "ghost": true, "monster": true, "acks": {}, "t": 0.0, "done": false, "step": 0}
 		_battles.append(bt)
