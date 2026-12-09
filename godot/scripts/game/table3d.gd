@@ -535,6 +535,8 @@ var view := "play"
 var _menu_t := 0.0
 const PRI := {"play": 10, "battle": 20, "menu": 30}
 const MENU_DIST := 19.0
+var menu_shift := 0.23        # доля экрана, на которую стол в меню сдвинут вправо (0 — по центру)
+var menu_vshift := 0.0       # доля экрана, на которую стол в меню опущен вниз
 
 func _new_pcam(n: String, dur: float) -> PhantomCamera3D:
 	var p := PhantomCamera3D.new()
@@ -578,6 +580,9 @@ func set_view(v: String) -> void:
 	view = v
 	_set_pri(pcam_battle, PRI.battle if v == "battle" else 0)
 	_set_pri(pcam_menu, PRI.menu if v == "menu" else 0)
+	for p: Node3D in [plaque_enemy, plaque_me]:
+		if p:
+			p.visible = v != "menu"
 	if v == "menu":
 		_menu_t = 0.0
 		_update_menu_cam(0.0)
@@ -615,7 +620,8 @@ func _frame() -> void:
 		p.camera_3d_resource.v_offset = _cam_off.y
 	# меню стоит слева — стол смещаем вправо
 	var mh := tan(deg_to_rad(pcam_menu.camera_3d_resource.fov * 0.5)) * MENU_DIST
-	pcam_menu.camera_3d_resource.h_offset = -0.23 * 2.0 * mh * a
+	pcam_menu.camera_3d_resource.h_offset = -menu_shift * 2.0 * mh * a
+	pcam_menu.camera_3d_resource.v_offset = menu_vshift * 2.0 * mh
 	if view != "menu":
 		camera.h_offset = _cam_off.x
 		camera.v_offset = _cam_off.y

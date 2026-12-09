@@ -37,10 +37,15 @@ func _ready() -> void:
 	table.hover_changed.connect(_on_hover)
 	hud.overlay_changed.connect(_on_overlay_changed)
 	hud.title_changed.connect(func(on: bool): table.set_view("menu" if on else ("battle" if in_battle else "play")))
+	hud.title_changed.connect(func(on: bool):
+		if not on and _attract:
+			_attract_stop = true
+			skip_battle = true)
 	Profile.unlocked.connect(_on_achievement)
 	apply_theme()
 	m = Match.new(-1, true)
 	m.new_game("normal")
+	_idle_m = m
 	_sync_all(false)
 	if DisplayServer.is_touchscreen_available() and not FileAccess.file_exists("user://settings.json"):
 		settings.big_ui = true   # телефон/планшет: крупнее по умолчанию
@@ -740,6 +745,8 @@ func _dev_args() -> void:
 		elif a == "--litetest": _litetest()
 		elif a == "--v26test": _v26test(args)
 		elif a == "--v28test": _v28test(args)
+		elif a.begins_with("--menushot="): _menushot(args, a.substr(11))
+		elif a == "--attracttest": _attracttest()
 		elif a.begins_with("--promoshot="): _promoshot(a.substr(12))
 		elif a == "--perftest": _perftest()
 		elif a == "--battletest": _battletest()
@@ -1057,6 +1064,8 @@ func _res(r: Dictionary) -> bool:
 	return true
 
 func _on_act(name: String, arg: Variant) -> void:
+	if _attract and name in ATTRACT_BREAK:
+		await _attract_halt()
 	match name:
 		"buy":
 			if m.phase != "shop" or in_battle: return
@@ -1691,7 +1700,7 @@ func _animate(evs: Array, b, my_tag: String) -> void:
 			"hit":
 				if String(_slot_map.get(int(e.src), "")).begins_with("p:"):
 					var su = b.unit(int(e.src))
-					if su: Profile.add_damage(String(su.id), int(e.amount))
+					if su and not _attract: Profile.add_damage(String(su.id), int(e.amount))
 				var t := _card_at_slot(int(e.tgt))
 				if t:
 					var src := _card_at_slot(int(e.src))
@@ -1897,7 +1906,7 @@ func _next_round() -> void:
 	_show_event()
 
 # =================== партия, сохранение ===================
-var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1, "auto_next": true, "hints": {}, "reactions": true}
+var settings := {"music_vol": 0.8, "sfx_vol": 0.9, "fullscreen": false, "speed": 2, "big_ui": false, "tutorial_done": false, "lite": -1, "auto_next": true, "hints": {}, "reactions": true, "menu_style": 2}
 
 ## Телефон или планшет (приложение или браузер на телефоне).
 static func is_phone() -> bool:
@@ -2420,100 +2429,153 @@ func _tile(title: String, sub: String, action: String, arg: Variant = null, vari
 	b.add_child(vb)
 	return b
 
-## Главное меню (2.8.0): титульный экран — интерфейс партии спрятан, меню слева, камера облетает стол.
+## Главное меню (2.8.1): три минималистичных вида (настройка «Вид главного меню»).
+## 0 — стеклянная панель слева; 1 — по центру, кнопки-надписи без панели; 2 — «кино»: логотип сверху, кнопки внизу.
+func _menu_style() -> int:
+	return clampi(int(settings.get("menu_style", 2)), 0, 2)
+
 func _show_start() -> void:
 	Sfx.music("menu")
-	var v := _vbox(12)
-	var logo := TextureRect.new()
-	logo.texture = UiTheme.icon("title_logo")
-	if logo.texture:
-		logo.custom_minimum_size = Vector2(560, 150)
-		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		v.add_child(logo)
-		# логотип мягко «дышит» светом
-		var lt := logo.create_tween().set_loops()
-		lt.tween_property(logo, "modulate", Color(1.12, 1.08, 1.0), 2.2).set_trans(Tween.TRANS_SINE)
-		lt.tween_property(logo, "modulate", Color.WHITE, 2.2).set_trans(Tween.TRANS_SINE)
-	else:
-		var t := _ink("Козырная Арена", 52, "TitleLabel")
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(t)
-	var fan := HBoxContainer.new()
-	fan.alignment = BoxContainer.ALIGNMENT_CENTER
-	fan.add_theme_constant_override("separation", -38)
-	fan.custom_minimum_size.y = 168
-	var fan_cards := [["spadequeen", 2], ["countess", 2], ["reaper", 3], ["blooddemon", 3], ["mercqueen", 2]]
-	for i in fan_cards.size():
-		var tr := TextureRect.new()
-		tr.texture = CardFaces.face(fan_cards[i][0], fan_cards[i][1])
-		tr.custom_minimum_size = Vector2(112, 157)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.pivot_offset = Vector2(56, 215)
-		var r0 := deg_to_rad((i - 2) * 9)
-		tr.rotation = r0
-		# веер чуть покачивается, у каждой карты своя фаза
-		var ft := tr.create_tween().set_loops()
-		ft.tween_interval(0.35 * i)
-		ft.tween_property(tr, "rotation", r0 + deg_to_rad(1.6), 1.9).set_trans(Tween.TRANS_SINE)
-		ft.tween_property(tr, "rotation", r0 - deg_to_rad(1.0), 1.9).set_trans(Tween.TRANS_SINE)
-		ft.tween_property(tr, "rotation", r0, 1.2).set_trans(Tween.TRANS_SINE)
-		fan.add_child(tr)
-	v.add_child(fan)
-	# строка профиля: числа выделены золотом
+	var style := _menu_style()
+	hud.title_style = style
+	table.menu_shift = 0.23 if style == 0 else 0.0
+	table.menu_vshift = 0.09 if style == 2 else 0.0
+	table._frame()
 	var pd: Dictionary = Profile.data
 	var games: int = int(pd.games) + int(pd.net_games)
-	var pl := RichTextLabel.new()
-	pl.bbcode_enabled = true
-	pl.fit_content = true
-	pl.scroll_active = false
-	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	pl.add_theme_font_size_override("normal_font_size", 16)
-	pl.add_theme_color_override("default_color", Color(0.86, 0.82, 0.74))
-	var g := "[color=#f2c75c]%s[/color]"
-	if games > 0:
-		pl.text = "[center]Партий %s  ·  побед над ИИ %s  ·  первых мест в сети %s  ·  достижений %s из %d[/center]" % [g % games, g % int(pd.wins), g % int(pd.net_wins), g % Profile.ach_count(), Profile.ACH.size()]
-	else:
-		pl.text = "[center]Покерные руки из героев, союзы стихий и классов, Стражи арены и легенды.[/center]"
-	v.add_child(pl)
+	var line := "Покерные руки из героев" if games == 0 else "партий %d  ·  побед %d  ·  достижений %d/%d" % [games, int(pd.wins) + int(pd.net_wins), Profile.ach_count(), Profile.ACH.size()]
 	var sv := _has_save()
-	if not sv.is_empty():
-		var cont := _tile("Продолжить партию", "Раунд %d · соперник: %s" % [int(sv.round), Data.DIFFN.get(String(sv.diff), "Обычный")], "continue", null, "GoldButton", 0, 66)
-		v.add_child(cont)
-	if not bool(settings.tutorial_done):
-		v.add_child(_tile("Обучение для новичков", "1 минута — купить, поставить на линию, в бой", "tutorial", null, "GoldButton" if sv.is_empty() else "", 0, 62))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var t1 := _tile("Играть", "против ИИ: от Новичка до Шулера", "play_menu", null, "BlueButton" if not sv.is_empty() or bool(settings.tutorial_done) else "", 0, 92)
-	var t2 := _tile("С друзьями", "быстрая игра, по коду, по сети", "friends", null, "WoodButton", 0, 92)
 	var solved: int = (Profile.data.puzzles as Dictionary).size()
-	var t3 := _tile("Головоломки", "решено %d из %d" % [solved, Puzzles.count()], "puzzles", null, "WoodButton", 0, 92)
-	for t in [t1, t2, t3]:
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.custom_minimum_size.x = 200
-		row.add_child(t)
-	v.add_child(row)
-	var misc := HBoxContainer.new()
-	misc.add_theme_constant_override("separation", 10)
-	for spec in [["Профиль", "profile"], ["Как играть", "rules"], ["Справочник", "codex"], ["Настройки", "settings"]]:
-		var mb := _button(spec[0], spec[1])
-		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		misc.add_child(mb)
-	v.add_child(misc)
-	var ver := _ink("версия %s" % String(ProjectSettings.get_setting("application/config/version", "")), 13, "MutedLabel")
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	v.add_child(ver)
+	# пункты: [текст, действие, главный?]
+	var items: Array = []
+	if not sv.is_empty():
+		items.append(["Продолжить  ·  раунд %d" % int(sv.round) if style != 2 else "Продолжить", "continue", true])
+	items.append(["Играть", "play_menu", sv.is_empty()])
+	items.append(["С друзьями", "friends", false])
+	items.append(["Головоломки" + ("" if solved == 0 or style == 2 else "  ·  %d/%d" % [solved, Puzzles.count()]), "puzzles", false])
+	if not bool(settings.tutorial_done):
+		items.append(["Обучение", "tutorial", false])
+	var v: VBoxContainer
+	var fade: Array = []
+	match style:
+		0:
+			v = _vbox(10)
+			v.custom_minimum_size.x = 380
+			v.add_child(_menu_logo(380, 104))
+			var pl := _menu_line(line, 15)
+			v.add_child(pl)
+			v.add_child(_gap(14))
+			for it in items:
+				var b := _button(it[0], it[1], null, "GlassPrimary" if it[2] else "GlassButton")
+				b.custom_minimum_size = Vector2(380, 54)
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				v.add_child(b)
+			v.add_child(_gap(8))
+			v.add_child(_menu_links())
+			v.add_child(_menu_line(String(ProjectSettings.get_setting("application/config/version", "")), 12, 0.45))
+		1:
+			v = _vbox(4)
+			v.custom_minimum_size.x = 520
+			v.add_child(_menu_logo(520, 142))
+			v.add_child(_menu_line(line, 16))
+			v.add_child(_gap(30))
+			for it in items:
+				var b := _button(it[0], it[1], null, "GlassText")
+				b.custom_minimum_size = Vector2(0, 52)
+				if it[2]:
+					b.add_theme_color_override("font_color", UiTheme.GOLD)
+				v.add_child(b)
+			v.add_child(_gap(26))
+			v.add_child(_menu_links())
+		2:
+			var vs := get_viewport().get_visible_rect().size
+			v = _vbox(10)
+			v.custom_minimum_size = Vector2(vs.x - 80, vs.y - 70)
+			v.add_child(_gap(10))
+			v.add_child(_menu_logo(540, 146))
+			var sp := Control.new()
+			sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			v.add_child(sp)
+			var row := HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 14)
+			for it in items:
+				var b := _button(it[0], it[1], null, "GlassPillPrimary" if it[2] else "GlassPill")
+				b.custom_minimum_size = Vector2(170, 58)
+				row.add_child(b)
+			v.add_child(row)
+			v.add_child(_menu_links())
+			if games > 0:
+				v.add_child(_menu_line(line, 13, 0.55))
 	v.set_meta("title", true)
+	v.set_meta("start", true)
 	var first := not hud.title_mode
 	hud.show_overlay(v)
-	# появление: блоки меню по очереди проявляются и чуть поднимаются
+	if style == 2:
+		_attract_loop.call_deferred()
 	if first:
 		for i in v.get_child_count():
 			var c := v.get_child(i) as Control
+			var a := c.modulate.a
 			c.modulate.a = 0.0
 			var at := c.create_tween()
-			at.tween_interval(0.08 * i + 0.1)
-			at.tween_property(c, "modulate:a", 1.0, 0.35)
+			at.tween_interval(0.06 * i + 0.1)
+			at.tween_property(c, "modulate:a", a, 0.4)
+
+func _menu_logo(w: float, h: float) -> Control:
+	var logo := TextureRect.new()
+	logo.texture = UiTheme.icon("title_logo")
+	if logo.texture == null:
+		var t := _ink("Козырная Арена", int(h * 0.4), "TitleLabel")
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return t
+	logo.custom_minimum_size = Vector2(w, h)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var lt := logo.create_tween().set_loops()
+	lt.tween_property(logo, "modulate", Color(1.08, 1.05, 1.0), 2.6).set_trans(Tween.TRANS_SINE)
+	lt.tween_property(logo, "modulate", Color.WHITE, 2.6).set_trans(Tween.TRANS_SINE)
+	return logo
+
+func _menu_line(text: String, size: int, alpha := 0.8) -> Label:
+	var l := _ink(text, size, "MutedLabel")
+	l.custom_minimum_size.x = 0
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_constant_override("outline_size", 4)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	l.modulate.a = alpha
+	return l
+
+func _gap(h: float) -> Control:
+	var g := Control.new()
+	g.custom_minimum_size.y = h
+	return g
+
+func _menu_links() -> HBoxContainer:
+	var links := HBoxContainer.new()
+	links.alignment = BoxContainer.ALIGNMENT_CENTER
+	links.add_theme_constant_override("separation", 2)
+	for spec in [["Профиль", "profile"], ["Правила", "rules"], ["Справочник", "codex"], ["Настройки", "settings"]]:
+		var b := _button(spec[0], spec[1], null, "GlassLink")
+		b.custom_minimum_size.y = 34
+		b.add_theme_constant_override("outline_size", 4)
+		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+		links.add_child(b)
+	return links
+
+## Снимок главного меню для выбора вида: --menushot=путь.png [--menustyle=N]
+func _menushot(args: PackedStringArray, path: String) -> void:
+	var wait := 3.0
+	for a in args:
+		if a.begins_with("--menuwait="):
+			wait = float(a.substr(11))
+		if a.begins_with("--menustyle="):
+			settings.menu_style = int(a.substr(12))
+	await get_tree().create_timer(0.5).timeout
+	_show_start()
+	await get_tree().create_timer(wait).timeout
+	get_viewport().get_texture().get_image().save_png(path)
+	get_tree().quit()
 
 const DIFF_ABOUT := {"easy": "редко обновляет витрину, магию берёт через раунд", "normal": "честный соперник без бонусов",
 	"hard": "+2 золота за раунд, тратит деньги на поиск карт", "shark": "как «Тяжёлый», но считает шансы рук и докупает нужные карты"}
@@ -2530,7 +2592,7 @@ func _show_play_menu() -> void:
 	for d in Data.DIFF_KEYS:
 		var bd: Dictionary = Profile.data.by_diff.get(d, {})
 		var rec := ("  ·  побед %d из %d" % [int(bd.get("wins", 0)), int(bd.get("games", 0))]) if int(bd.get("games", 0)) > 0 else ""
-		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "BlueButton" if d == "normal" else ("GoldButton" if d == "shark" else ""), 300, 84)
+		var t := _tile(Data.DIFFN[d], DIFF_ABOUT[d] + rec, "start", d, "GoldButton" if d == "normal" else "", 300, 84)
 		grid.add_child(t)
 	v.add_child(grid)
 	v.add_child(_button("Назад", "menu"))
@@ -2859,4 +2921,90 @@ func _v28test(args: PackedStringArray) -> void:
 	chk.call(Profile.puzzle_solved("0"), "головоломка 1 решена")
 	await shot.call("m8_solved")
 	print("V28TEST ", "OK" if fails.is_empty() else "FAIL " + str(fails))
+	get_tree().quit()
+
+# =================== показательный бой за главным меню (2.8.1) ===================
+## В виде «кино» на столе стоят две случайные пятёрки героев и сражаются по кругу, без звуков боя
+## и без записи в профиль. Нажатие «Играть», «Продолжить» и т. п. сначала дожидается остановки боя.
+signal attract_finished
+const ATTRACT_BREAK := ["start", "continue", "tutorial", "puzzle", "net"]
+var _attract := false
+var _attract_stop := false
+var _idle_m: Match            # заглушка-партия при запуске: её можно заменить показательной
+
+func _attract_ok() -> bool:
+	if not hud.title_mode or _menu_style() != 2 or net_game != null:
+		return false
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty() and not args.has("--attract"):
+		return false   # автотесты: стол не трогаем
+	return m == _idle_m or m.phase == "over" or m.has_meta("attract")
+
+func _attract_loop() -> void:
+	if _attract or not _attract_ok():
+		return
+	_attract = true
+	_attract_stop = false
+	Sfx.quiet = true
+	Card3D.quiet_text = true
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	while not _attract_stop and hud.title_mode:
+		_attract_setup(rng)
+		await get_tree().create_timer(2.2).timeout
+		if _attract_stop or not hud.title_mode:
+			break
+		var b = m.start_battle()
+		await _play_battle(b, "home")
+		if _attract_stop or not hud.title_mode:
+			break
+		await get_tree().create_timer(2.5).timeout
+	Sfx.quiet = false
+	Card3D.quiet_text = false
+	skip_battle = false
+	_attract = false
+	attract_finished.emit()
+
+func _attract_halt() -> void:
+	_attract_stop = true
+	skip_battle = true
+	if _attract:
+		await attract_finished
+
+func _attract_setup(rng: RandomNumberGenerator) -> void:
+	var pool: Array = []
+	for id in Data.HEROES:
+		if not String(id).begins_with("m_") and Data.class_of(id) != "":
+			pool.append(id)
+	var dm := Match.new(rng.randi())
+	dm.new_game("normal")
+	dm.set_meta("attract", true)
+	dm.round_n = 9
+	dm.p.level = 5
+	dm.ai.level = 5
+	for side in [dm.p, dm.ai]:
+		var ids := pool.duplicate()
+		for i in 5:
+			var id: String = ids.pop_at(rng.randi_range(0, ids.size() - 1))
+			side.board[i] = Rules.new_unit(id, 2 if rng.randf() < 0.35 else 1)
+		for i in side.bench.size():
+			side.bench[i] = null
+	dm.p.hand = []
+	m = dm
+	_sync_all(true)
+
+## Автотест: показательный бой за меню останавливается, когда игрок начинает партию (нужен --attract).
+func _attracttest() -> void:
+	settings.menu_style = 2
+	_show_start()
+	await get_tree().create_timer(6.0).timeout
+	var running := _attract and in_battle
+	var dmg0: int = (Profile.cur.get("dmg", {}) as Dictionary).size() if Profile.cur.has("dmg") else 0
+	_on_act("start", "normal")
+	await get_tree().create_timer(3.0).timeout
+	var ok := running and not _attract and not in_battle and not hud.title_mode and m.phase == "shop" \
+		and not m.has_meta("attract") and not Sfx.quiet and not Card3D.quiet_text and table.view == "play" \
+		and Rules.board_count(m.p) == 0 and m.round_n == 1
+	print("ATTRACTTEST running=", running, " attract=", _attract, " in_battle=", in_battle, " title=", hud.title_mode,
+		" phase=", m.phase, " round=", m.round_n, " view=", table.view, " dmg0=", dmg0, " ", "OK" if ok else "FAIL")
 	get_tree().quit()

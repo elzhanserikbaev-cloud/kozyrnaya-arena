@@ -9,6 +9,7 @@ var _music_name := ""
 const MUSIC_DB_BASE := -11.0
 var music_vol := 0.8
 var sfx_vol := 0.9
+var quiet := false   # показательный бой за главным меню идёт без звуков боя
 var _cache := {}
 var _players: Array = []
 const RATE := 22050
@@ -149,7 +150,7 @@ func set_music_enabled(on: bool) -> void:
 		create_tween().tween_property(p, "volume_db", _music_db() if (music_on and enabled) else -80.0, 0.5)
 
 func play(name: String) -> void:
-	if not enabled or DisplayServer.get_name() == "headless":
+	if not enabled or quiet or DisplayServer.get_name() == "headless":
 		return
 	for p: AudioStreamPlayer in _players:
 		if not p.playing:

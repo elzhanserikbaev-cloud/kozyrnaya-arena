@@ -577,7 +577,7 @@ func _build_misc() -> void:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.03, 0.05, 0.62)
+	dim.color = DIM_COLOR
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(dim)
 	# титульный экран: тёмный градиент слева под меню, стол справа остаётся ярким
@@ -1142,6 +1142,12 @@ func show_overlay(content: Control, dim := true) -> void:
 	var t := content != null and (content.has_meta("title") or (title_mode and content.has_meta("menu_page")))
 	(overlay.get_child(0) as ColorRect).visible = dim and not t
 	set_title(t)
+	if t:
+		_title_layout(content)
+	else:
+		overlay_panel.theme_type_variation = "ParchmentPanel"
+	if t and content:
+		_glassify(content)
 	if content:
 		overlay_panel.add_child(content)
 	overlay_changed.emit(overlay.visible)
@@ -1170,11 +1176,49 @@ func set_title(on: bool) -> void:
 			n.visible = bool(st[0])
 			n.modulate.a = 0.0
 			_title_tw.tween_property(n, "modulate:a", float(st[1]), 0.45).set_delay(0.3)
-	overlay_cc.anchor_right = 0.5 if on else 1.0
-	title_shade.visible = on
-	overlay_cc.offset_left = 30.0 if on else 0.0
+	if not on:
+		overlay_cc.anchor_right = 1.0
+		overlay_cc.offset_left = 0.0
+		title_shade.visible = false
+		(overlay.get_child(0) as ColorRect).color = DIM_COLOR
+	var tx := 0.76 if on else 0.5
+	toasts.anchor_left = tx; toasts.anchor_right = tx
+	toasts.offset_top = 80.0 if on else TOP_H + 130.0
 	title_changed.emit(on)
 
 func feeding(on: bool) -> void:
 	for n in [top, side, bottom, hand_box]:
 		n.modulate = Color(0.45, 0.42, 0.42) if on else Color.WHITE
+
+## Титульный экран: кнопки страниц меню переводятся в лёгкий «стеклянный» стиль.
+const _GLASS_MAP := {"": "GlassButton", "BlueButton": "GlassButton", "WoodButton": "GlassButton", "RedButton": "GlassButton", "GoldButton": "GlassPrimary"}
+
+func _glassify(n: Node) -> void:
+	if n is Button:
+		var b := n as Button
+		var v := String(b.theme_type_variation)
+		if _GLASS_MAP.has(v):
+			b.theme_type_variation = _GLASS_MAP[v]
+	for c in n.get_children():
+		_glassify(c)
+
+## Вид титульного меню: 0 — стеклянная панель слева, 1 — по центру без панели, 2 — «кино» (логотип сверху, кнопки внизу).
+var title_style := 0
+const DIM_COLOR := Color(0.04, 0.03, 0.05, 0.62)
+
+func _title_layout(content: Control) -> void:
+	var start := content.has_meta("start")
+	var dim := overlay.get_child(0) as ColorRect
+	if title_style == 0:
+		overlay_cc.anchor_right = 0.5
+		overlay_cc.offset_left = 30.0
+		title_shade.visible = true
+		dim.visible = false
+		overlay_panel.theme_type_variation = "GlassPanel"
+		return
+	overlay_cc.anchor_right = 1.0
+	overlay_cc.offset_left = 0.0
+	title_shade.visible = false
+	dim.visible = true
+	dim.color = Color(0.02, 0.02, 0.04, 0.5 if (title_style == 1 or not start) else 0.18)
+	overlay_panel.theme_type_variation = "BarePanel" if start else "GlassPanel"

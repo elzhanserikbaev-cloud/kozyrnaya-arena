@@ -8,6 +8,7 @@ const H := 1.96
 const TILT := 0.55             # наклон к камере (рад), карта «стоит» на подставке
 const BAR_W := 1.15
 
+static var quiet_text := false   # показательный бой в меню: без всплывающих надписей
 var uid: int = -1
 var kind := "hero"             # hero | magic
 var key := ""                  # id героя или ключ магии
@@ -442,6 +443,8 @@ func revive() -> void:
 
 ## Всплывающее число/текст над картой.
 func float_text(text: String, col: Color, big := false) -> void:
+	if quiet_text:
+		return
 	var l := Label3D.new()
 	l.text = text
 	l.font = CardFaces.f_title

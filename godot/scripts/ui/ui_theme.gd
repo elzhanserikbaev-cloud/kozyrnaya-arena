@@ -153,7 +153,61 @@ static func build() -> Theme:
 	theme.set_stylebox("grabber_area_highlight", "HSlider", flat(GOLD, 6, Color(0, 0, 0, 0), 0, Vector4(0, 5, 0, 5), 0))
 	theme.set_stylebox("separator", "VSeparator", flat(Color(1, 1, 1, 0.1), 0, Color(0, 0, 0, 0), 0, Vector4.ZERO, 0))
 	theme.set_constant("separation", "VSeparator", 18)
+	# Стекло (2.8.1): минималистичный титульный экран — полупрозрачная тёмная панель и лёгкие кнопки
+	theme.set_type_variation("GlassPanel", "PanelContainer")
+	var gp := flat(Color(0.05, 0.05, 0.08, 0.58), 22, Color(1, 1, 1, 0.09), 1, Vector4(40, 34, 40, 28), 24)
+	gp.shadow_color = Color(0, 0, 0, 0.28)
+	theme.set_stylebox("panel", "GlassPanel", gp)
+	_glass_button("GlassButton", Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.13), Color(0.96, 0.94, 0.9))
+	_glass_button("GlassPrimary", Color(GOLD.r, GOLD.g, GOLD.b, 0.85), Color(GOLD.r, GOLD.g, GOLD.b, 1.0), Color(0.12, 0.08, 0.03))
+	theme.set_type_variation("GlassLink", "Button")
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		theme.set_stylebox(st, "GlassLink", flat(Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0, Vector4(8, 4, 8, 4), 0))
+	theme.set_font("font", "GlassLink", f_medium)
+	theme.set_font_size("font_size", "GlassLink", 16)
+	theme.set_constant("outline_size", "GlassLink", 0)
+	# Варианты минималистичного меню (2.8.1): пустая панель, кнопки-надписи и кнопки-«таблетки»
+	theme.set_type_variation("BarePanel", "PanelContainer")
+	theme.set_stylebox("panel", "BarePanel", StyleBoxEmpty.new())
+	theme.set_type_variation("GlassText", "Button")
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		theme.set_stylebox(st, "GlassText", flat(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, Vector4(14, 6, 14, 6), 0))
+	theme.set_font("font", "GlassText", f_bold)
+	theme.set_font_size("font_size", "GlassText", 26)
+	theme.set_constant("outline_size", "GlassText", 6)
+	theme.set_color("font_outline_color", "GlassText", Color(0, 0, 0, 0.45))
+	theme.set_color("font_color", "GlassText", Color(1, 1, 1, 0.86))
+	theme.set_color("font_hover_color", "GlassText", GOLD)
+	theme.set_color("font_pressed_color", "GlassText", GOLD.darkened(0.15))
+	theme.set_color("font_focus_color", "GlassText", Color(1, 1, 1, 0.86))
+	_glass_button("GlassPill", Color(0.06, 0.06, 0.09, 0.5), Color(0.12, 0.12, 0.16, 0.7), Color(0.97, 0.95, 0.9))
+	_glass_button("GlassPillPrimary", Color(GOLD.r, GOLD.g, GOLD.b, 0.88), Color(GOLD.r, GOLD.g, GOLD.b, 1.0), Color(0.12, 0.08, 0.03))
+	for t in ["GlassPill", "GlassPillPrimary"]:
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := (theme.get_stylebox(st, t) as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.set_corner_radius_all(30)
+			sb.content_margin_left = 30; sb.content_margin_right = 30
+			theme.set_stylebox(st, t, sb)
+	theme.set_color("font_color", "GlassLink", Color(1, 1, 1, 0.62))
+	theme.set_color("font_hover_color", "GlassLink", GOLD)
+	theme.set_color("font_pressed_color", "GlassLink", GOLD.darkened(0.15))
+	theme.set_color("font_focus_color", "GlassLink", Color(1, 1, 1, 0.62))
 	return theme
+
+static func _glass_button(type: String, bg: Color, hover: Color, col: Color) -> void:
+	theme.set_type_variation(type, "Button")
+	var pad := Vector4(22, 10, 22, 10)
+	theme.set_stylebox("normal", type, flat(bg, 14, Color(1, 1, 1, 0.07), 1, pad, 0))
+	theme.set_stylebox("hover", type, flat(hover, 14, Color(1, 1, 1, 0.16), 1, pad, 0))
+	theme.set_stylebox("pressed", type, flat(bg.darkened(0.2), 14, Color(1, 1, 1, 0.05), 1, Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1), 0))
+	theme.set_stylebox("disabled", type, flat(Color(1, 1, 1, 0.03), 14, Color(1, 1, 1, 0.03), 1, pad, 0))
+	theme.set_stylebox("focus", type, StyleBoxEmpty.new())
+	theme.set_font("font", type, f_bold)
+	theme.set_font_size("font_size", type, 19)
+	theme.set_constant("outline_size", type, 0)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		theme.set_color(c, type, col)
+	theme.set_color("font_disabled_color", type, Color(1, 1, 1, 0.35))
 
 static func tex_box(file: String, m: Array, pad: Vector4) -> StyleBox:
 	var p := UI + file
