@@ -41,6 +41,8 @@ var over_result: String = ""         ## "" | "win" | "lose" | "draw"
 ## Режим автоигрока (для симуляций): перед боем за игрока ходит тот же ИИ (без бонуса сложности),
 ## он же сам решает ва-банк и сам разыгрывает заклинания в бою.
 var auto_player: bool = false
+## Как играет auto_player (тесты): "normal" | "hard" | "shark".
+var auto_diff: String = "normal"
 ## --- дополнения ---
 var extras: bool = false
 var pending_reward: Array = []       ## офферы награды игрока (пусто — нет)
@@ -418,12 +420,14 @@ func start_battle() -> Battle:
 		return _start_monster_battle()
 	phase = "battle"
 	if auto_player:
-		Ai.take_turn(p, round_n, "normal", rng)
+		Ai.take_turn(p, round_n, auto_diff, rng)
 	if puzzle:
 		battle = Battle.new(p["board"], ai["board"], {"name": p["name"], "augs": Rules.augs_of(p)},
 			{"name": ai["name"], "ai": false, "monster": bool(ai.get("monster", false))}, puzzle_seed, round_n)
 		return battle
 	Ai.take_turn(ai, round_n, diff, rng)
+	if diff == "shark":
+		Ai.counter_arrange(ai, p["board"], Rules.augs_of(p), round_n)
 	if Ai.wants_allin(ai, int(p["hp"]), round_n, rng):
 		ai["allin"] = true
 		ai["allin_cd"] = round_n + 3
@@ -433,7 +437,7 @@ func start_battle() -> Battle:
 	var p_spells: Array = (p["hand"] as Array).filter(func(k: String) -> bool: return D.MAGIC[k]["k"] == "spell") if auto_player else []
 	battle = Battle.new(p["board"], ai["board"],
 		{"name": p["name"], "ai": auto_player, "hand": p_spells, "allin": p["allin"], "augs": Rules.augs_of(p)},
-		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": ai["allin"], "augs": Rules.augs_of(ai)},
+		{"name": ai["name"], "ai": true, "hand": (ai["hand"] as Array).duplicate(), "allin": ai["allin"], "augs": Rules.augs_of(ai), "edge": Ai.edge_of(diff)},
 		sd, round_n)
 	return battle
 
@@ -592,7 +596,7 @@ static func monster_mult(tier: int) -> float:
 func _start_monster_battle() -> Battle:
 	phase = "battle"
 	if auto_player:
-		Ai.take_turn(p, round_n, "normal", rng)
+		Ai.take_turn(p, round_n, auto_diff, rng)
 	Ai.take_turn(ai, round_n, diff, rng)
 	p["allin"] = false
 	ai["allin"] = false

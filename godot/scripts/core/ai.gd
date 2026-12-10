@@ -28,6 +28,23 @@ static func _uid_in(u: Dictionary, lst: Array) -> bool:
 			return true
 	return false
 
+## Оценка набора героев для поля: сила × бонус руки × союзы стихий и классов.
+static func set_score(st: Array, side: Dictionary) -> float:
+	var ti: Dictionary = Rules.team_info(st, Rules.augs_of(side))
+	var H: Dictionary = D.HANDS[ti["hand"]]
+	var sum: float = 0.0
+	for u: Dictionary in st:
+		sum += Rules.power(u)
+	var sc: float = sum * (1.0 + (float(H["atk"]) + float(H["hp"])) / 2.0 + float(H["mana"]) * 0.15)
+	var lv: Dictionary = ti["tl"]["lv"]
+	for s: String in lv:
+		sc *= 1.0 + float(lv[s]) * 0.06
+	var clv: Dictionary = ti["cl"]["lv"]   # 2.8.0: союзы классов (в классике всегда 0)
+	for c: String in clv:
+		if int(clv[c]) > 0:
+			sc *= 1.0 + float(clv[c]) * 0.04 * float(ti["cl"]["n"][c]) / 2.0
+	return sc
+
 ## Расставить стол: лучший набор по силе × бонус руки × союзы, танки в центр, лишнее на скамью/продажу, кормление ★★.
 static func arrange(side: Dictionary) -> void:
 	var all: Array = Rules.ssort(Rules.all_units(side), func(a: Dictionary, b: Dictionary) -> float: return Rules.power(b) - Rules.power(a))
@@ -45,19 +62,7 @@ static func arrange(side: Dictionary) -> void:
 	for st: Array in combos(cand, k):
 		if Rules.legend_count(st) > Rules.LEGEND_BOARD_MAX:
 			continue
-		var ti: Dictionary = Rules.team_info(st, Rules.augs_of(side))
-		var H: Dictionary = D.HANDS[ti["hand"]]
-		var sum: float = 0.0
-		for u: Dictionary in st:
-			sum += Rules.power(u)
-		var sc: float = sum * (1.0 + (float(H["atk"]) + float(H["hp"])) / 2.0 + float(H["mana"]) * 0.15)
-		var lv: Dictionary = ti["tl"]["lv"]
-		for s: String in lv:
-			sc *= 1.0 + float(lv[s]) * 0.06
-		var clv: Dictionary = ti["cl"]["lv"]   # 2.8.0: союзы классов (в классике всегда 0)
-		for c: String in clv:
-			if int(clv[c]) > 0:
-				sc *= 1.0 + float(clv[c]) * 0.04 * float(ti["cl"]["n"][c]) / 2.0
+		var sc: float = set_score(st, side)
 		if sc > best_score:
 			best_score = sc
 			best = st
@@ -103,11 +108,91 @@ static func arrange(side: Dictionary) -> void:
 		fd["n"] = int(fd["n"]) + 1
 		bench[i] = null
 
+## «Шулер» подглядывает (2.9.2): к началу боя поле игрока уже известно — перебирает лучшие наборы
+## и места на линии, прогоняет пробные бои и ставит расстановку, которая чаще побеждает.
+static func counter_arrange(side: Dictionary, foe_board: Array, foe_augs: Array, round_n: int) -> void:
+	var by_power: Callable = func(a: Dictionary, b: Dictionary) -> float: return Rules.power(b) - Rules.power(a)
+	var by_hp: Callable = func(a: Dictionary, b: Dictionary) -> float: return float(int(Rules.stats(b)["hp"]) - int(Rules.stats(a)["hp"]))
+	var all: Array = []
+	for u: Variant in side["board"]:
+		if u != null:
+			all.append(u)
+	var k: int = all.size()
+	if k == 0:
+		return
+	for u: Variant in side["bench"]:
+		if u != null:
+			all.append(u)
+	all = Rules.ssort(all, by_power)
+	var cand: Array = all.slice(0, mini(all.size(), k + 3))
+	var sets: Array = []
+	for st: Array in combos(cand, k):
+		if Rules.legend_count(st) <= Rules.LEGEND_BOARD_MAX:
+			sets.append([set_score(st, side), st])
+	sets.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	sets = sets.slice(0, SHARK_SETS)
+	var r: Rng = Rng.new(round_n * 7907 + 17)
+	var uid0: int = Rules.next_uid_value
+	var info_home: Dictionary = {"name": "", "augs": foe_augs}
+	var info_away: Dictionary = {"name": "", "ai": true, "hand": (side["hand"] as Array).duplicate(), "augs": Rules.augs_of(side), "edge": edge_of("shark")}
+	var best_lanes: Array = (side["board"] as Array).duplicate()
+	var best_val: float = -INF
+	for s: Array in sets:
+		var tanky: Array = Rules.ssort(s[1], by_hp)
+		for j in SHARK_ORDERS:
+			var lanes_order: Array = [2, 1, 3, 0, 4]
+			if j > 0:
+				for i in range(4, 0, -1):
+					var w: int = mini(i, int(r.next() * float(i + 1)))
+					var tmp: int = lanes_order[i]
+					lanes_order[i] = lanes_order[w]
+					lanes_order[w] = tmp
+			var lanes: Array = []
+			lanes.resize(5)
+			for i in tanky.size():
+				lanes[lanes_order[i]] = tanky[i]
+			var val: float = 0.0
+			for t in SHARK_TRIES:
+				var b: Battle = Battle.new(foe_board, lanes, info_home, info_away.duplicate(true), round_n * 101 + t * 7919, round_n)
+				b.run_to_end()
+				var res: Dictionary = b.result()
+				if res["outcome"] == "away":
+					val += 100.0 + float(res["score_away"])
+				elif res["outcome"] == "home":
+					val -= 100.0 + float(res["score_home"])
+			if val > best_val:
+				best_val = val
+				best_lanes = lanes
+	Rules.next_uid_value = uid0
+	var rest: Array = []
+	for u: Dictionary in all:
+		if not _uid_in(u, best_lanes.filter(func(x: Variant) -> bool: return x != null)):
+			rest.append(u)
+	var bench: Array = []
+	bench.resize(D.BENCH_SIZE)
+	for i in mini(rest.size(), D.BENCH_SIZE):
+		bench[i] = rest[i]
+	side["board"] = best_lanes
+	side["bench"] = bench
+
+## «Крапленые карты»: скрытая прибавка к ОЗ и атаке героев Шулера в бою (static — тесты подбирают значение).
+static var shark_edge: float = 0.05
+
+static func edge_of(diff: String) -> float:
+	return shark_edge if diff == "shark" else 0.0
+
+## Сколько вариантов перебирает «Шулер»: лучших наборов × мест на линии × пробных боёв.
+const SHARK_SETS := 4
+const SHARK_ORDERS := 8
+const SHARK_TRIES := 3
+
 static func _shop_once(side: Dictionary, rng: Rng, smart: bool = false) -> void:
 	# «Шулер» (2.8.0): знает, каких карт не хватает до стрита/флеша/фулл-хауса, и берёт их в первую очередь
 	var draws: Array = Rules.draw_ids(side, D.ODDS[int(side["level"])]) if smart else []
 	var offer: Array = Rules.roll_shop(int(side["level"]), side, rng)
 	if smart:
+		# крапленая колода (2.9.2): Шулер видит две витрины сразу
+		offer.append_array(Rules.roll_shop(int(side["level"]), side, rng))
 		offer = Rules.ssort(offer, func(a: String, b: String) -> float: return float((1 if draws.has(b) else 0) - (1 if draws.has(a) else 0)))
 	for id: String in offer:
 		var d: Dictionary = D.HEROES[id]
@@ -140,7 +225,7 @@ static func _shop_once(side: Dictionary, rng: Rng, smart: bool = false) -> void:
 
 ## Ход соперника в магазине: опыт до целевого уровня, покупки, обновления, расстановка, магия.
 static func take_turn(side: Dictionary, round_n: int, diff: String, rng: Rng) -> void:
-	var target: int = LEVEL_TARGET[mini(round_n, 16)]
+	var target: int = LEVEL_TARGET[mini(round_n + (1 if diff == "shark" else 0), 16)]
 	while int(side["level"]) < target and int(side["level"]) < 8 and int(side["gold"]) >= 4:
 		side["gold"] = int(side["gold"]) - 4
 		Rules.add_xp(side, 4)
@@ -163,7 +248,7 @@ static func magic(side: Dictionary, round_n: int, diff: String, rng: Rng) -> voi
 	var picks: Array = [Rules.roll_magic(rng), Rules.roll_magic(rng)]
 	for k: String in picks:
 		var M: Dictionary = D.MAGIC[k]
-		if int(side["gold"]) < int(M["c"]) + (0 if round_n < 6 else 8):
+		if int(side["gold"]) < int(M["c"]) + (0 if round_n < 6 or diff == "shark" else 8):
 			continue
 		var hand: Array = side["hand"]
 		if M["k"] == "spell" and hand.size() >= 2:
@@ -183,7 +268,8 @@ static func magic(side: Dictionary, round_n: int, diff: String, rng: Rng) -> voi
 		else:
 			hand.append(k)
 		side["gold"] = int(side["gold"]) - int(M["c"])
-		break
+		if diff != "shark":
+			break
 
 ## Порядок предпочтения аугментов у ИИ (больше — лучше).
 const AUG_PREF: Dictionary = {"marked": 80, "glass": 70, "eagle": 62, "warding": 60, "focus": 58, "bloodpact": 55, "elements": 50,

@@ -135,8 +135,10 @@ func _build_team(board: Array, tag: String) -> Array:
 			x_shield += 0.12
 		if augs.has("eagle"):
 			x_crit += 0.12
-		var max_hp: int = D.r(float(st["hp"]) * (1.0 + float(H["hp"]) + (0.28 if lv_c == 2 else (0.12 if lv_c == 1 else 0.0)) + 0.3 * it.count("armor") + x_hp))
-		var atk: int = D.r(float(st["atk"]) * (1.0 + float(H["atk"]) + (0.10 if lv_c == 2 else 0.0) + 0.25 * it.count("sword") + x_atk))
+		# 2.9.2: «крапленые карты» Шулера — скрытая прибавка к ОЗ и атаке (edge в info стороны)
+		var edge: float = 1.0 + float(infos[tag].get("edge", 0.0))
+		var max_hp: int = D.r(float(st["hp"]) * (1.0 + float(H["hp"]) + (0.28 if lv_c == 2 else (0.12 if lv_c == 1 else 0.0)) + 0.3 * it.count("armor") + x_hp) * edge)
+		var atk: int = D.r(float(st["atk"]) * (1.0 + float(H["atk"]) + (0.10 if lv_c == 2 else 0.0) + 0.25 * it.count("sword") + x_atk) * edge)
 		var mm: int = d["mm"]
 		out[lane] = {
 			"slot": slot_of(tag, lane), "uid": int(u.get("uid", 0)), "id": u["id"], "star": int(u["star"]), "side": tag, "lane": lane,
